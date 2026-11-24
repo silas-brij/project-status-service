@@ -3,6 +3,7 @@
 A small web app for keeping several projects under control, built with **React + Vite + TypeScript** and **Supabase**.
 
 - **Projects**: client, status, dates, budget, currency, color and a Markdown description.
+  - The budget is either a **fixed price** (a total amount) or **hourly**: a rate per hour, plus optional budgeted hours. Rate × hours gives the total.
   - Statuses follow a project's life: *Proposal*, *Not started*, *Active*, *On hold*, *Completed*, *Cancelled* and *Archived*.
   - A project that hasn't started shows when it starts ("Starts in 9 days") on the dashboard.
 - **Notes editor**: stand-ups, meeting notes, sprint notes and descriptions are written in a formatted editor, like a Slack or Teams message box.
@@ -28,7 +29,7 @@ A small web app for keeping several projects under control, built with **React +
 - **Sprints**: name, dates, goal, status and Markdown notes, with a progress bar. Sprints are also drawn on the stand-up and meeting calendars.
 - **Payment timeline**: deposits, milestones and invoices on a timeline with a "today" marker.
   - Statuses: pending, invoiced, paid or cancelled. Overdue is detected automatically.
-  - Totals for received, outstanding and overdue, and a comparison against the budget.
+  - Totals for received, outstanding and overdue, and a comparison against the budget (for an hourly project, rate × budgeted hours).
 - **Tickets completed**: enter how many tickets a project completed on the stand-up page, one number per day. It saves by itself when you leave the field or press Enter.
 - **Dashboard**: tickets completed per client (today and the last 7 days, which include today), which projects still need today's stand-up, meetings in the next 7 days, payments due in the next 30 days, and a card per project. It shows open projects (not completed, cancelled or archived) by default.
 
@@ -45,6 +46,7 @@ Each user only ever sees their own data. Row Level Security in Postgres enforces
    3. [`supabase/migrations/20261014000000_html_notes.sql`](supabase/migrations/20261014000000_html_notes.sql)
    4. [`supabase/migrations/20261022000000_project_statuses.sql`](supabase/migrations/20261022000000_project_statuses.sql)
    5. [`supabase/migrations/20261111000000_ticket_counts.sql`](supabase/migrations/20261111000000_ticket_counts.sql)
+   6. [`supabase/migrations/20261124000000_hourly_budget.sql`](supabase/migrations/20261124000000_hourly_budget.sql)
 
    Paste each file's contents and click **Run**. Files you already ran don't need to run again.
    (With the Supabase CLI, `supabase link` + `supabase db push` does the same.)
@@ -91,7 +93,7 @@ The app is a static single-page app. Set the two `VITE_…` variables in your ho
 
 | Table      | What it holds                                                                               |
 | ---------- | ------------------------------------------------------------------------------------------- |
-| `projects` | One row per project, owned by `owner_id` (= the signed-in user), with a `status`            |
+| `projects` | One row per project, owned by `owner_id` (= the signed-in user), with a `status` and a fixed (`budget`) or hourly (`hourly_rate`, `budget_hours`) budget, set by `budget_type` |
 | `standups` | `project_id`, `date`, `content`, `content_format` (`markdown` or `html`). Unique per `(project_id, date)` |
 | `meetings` | `project_id`, `title`, `date`, `start_time`, `end_time`, `location`, `attendees`, `notes`, `notes_format` (`markdown` or `html`). Several per day |
 | `sprints`  | `project_id`, `name`, `goal`, `start_date`, `end_date`, `status`, `notes` (Markdown)        |
@@ -113,6 +115,7 @@ src/
     meetings.ts    Meeting template, times, attendees, Markdown export
     sprints.ts     Sprint progress helpers
     payments.ts    Overdue detection + totals
+    budget.ts      Fixed or hourly budget totals
     tickets.ts     Tickets completed per client
   pages/
     DashboardPage.tsx

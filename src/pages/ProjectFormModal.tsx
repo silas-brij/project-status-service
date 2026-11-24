@@ -4,12 +4,16 @@ import { Field } from '../components/Field'
 import { MarkdownEditor } from '../components/MarkdownEditor'
 import { Modal } from '../components/Modal'
 import * as api from '../lib/api'
-import { errorMessage } from '../lib/format'
+import { budgetTotal } from '../lib/budget'
+import { errorMessage, formatMoney } from '../lib/format'
 import { PROJECT_STATUS, PROJECT_STATUSES } from '../lib/status'
-import type { Project, ProjectStatus } from '../lib/types'
+import type { BudgetType, Project, ProjectStatus } from '../lib/types'
 
 const COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#64748b']
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CNY', 'KRW', 'INR', 'AUD', 'CAD', 'CHF', 'SGD', 'HKD', 'BRL', 'MXN', 'UAH', 'PLN']
+
+const toInput = (n: number | null | undefined) => (n != null ? String(n) : '')
+const toNumber = (s: string) => (s === '' ? null : Number(s))
 
 interface ProjectFormModalProps {
   project?: Project
@@ -26,7 +30,10 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
     status: project?.status ?? ('active' as ProjectStatus),
     color: project?.color ?? COLORS[0],
     currency: project?.currency ?? 'USD',
-    budget: project?.budget != null ? String(project.budget) : '',
+    budget_type: project?.budget_type ?? ('fixed' as BudgetType),
+    budget: toInput(project?.budget),
+    hourly_rate: toInput(project?.hourly_rate),
+    budget_hours: toInput(project?.budget_hours),
     start_date: project?.start_date ?? '',
     end_date: project?.end_date ?? '',
   })
@@ -34,6 +41,17 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
   const [error, setError] = useState<string | null>(null)
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }))
+
+  // Only the fields of the chosen budget type are saved; the others are cleared.
+  const hourly = form.budget_type === 'hourly'
+  const budget = {
+    budget_type: form.budget_type,
+    budget: hourly ? null : toNumber(form.budget),
+    hourly_rate: hourly ? toNumber(form.hourly_rate) : null,
+    budget_hours: hourly ? toNumber(form.budget_hours) : null,
+  }
+  const hourlyTotal = hourly ? budgetTotal(budget) : null
+  const currencyOk = /^[A-Z]{3}$/.test(form.currency.trim().toUpperCase())
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -52,7 +70,7 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
         status: form.status,
         color: form.color,
         currency,
-        budget: form.budget === '' ? null : Number(form.budget),
+        ...budget,
         start_date: form.start_date || null,
         end_date: form.end_date || null,
       }
@@ -114,9 +132,33 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
                 ))}
               </datalist>
             </Field>
-            <Field label="Budget" hint="Optional — total contract value.">
-              <input type="number" min="0" step="0.01" value={form.budget} onChange={(e) => set('budget', e.target.value)} />
+            <Field label="Budget type">
+              <select value={form.budget_type} onChange={(e) => set('budget_type', e.target.value as BudgetType)}>
+                <option value="fixed">Fixed price</option>
+                <option value="hourly">Hourly</option>
+              </select>
             </Field>
+            {hourly ? (
+              <>
+                <Field label="Hourly rate" hint="Optional — what one hour is billed at.">
+                  <input type="number" min="0" step="0.01" value={form.hourly_rate} onChange={(e) => set('hourly_rate', e.target.value)} />
+                </Field>
+                <Field
+                  label="Budgeted hours"
+                  hint={
+                    hourlyTotal != null && currencyOk
+                      ? `≈ ${formatMoney(hourlyTotal, form.currency.trim().toUpperCase())} in total`
+                      : 'Optional — estimated or agreed hours.'
+                  }
+                >
+                  <input type="number" min="0" step="0.01" value={form.budget_hours} onChange={(e) => set('budget_hours', e.target.value)} />
+                </Field>
+              </>
+            ) : (
+              <Field label="Budget" hint="Optional — total contract value.">
+                <input type="number" min="0" step="0.01" value={form.budget} onChange={(e) => set('budget', e.target.value)} />
+              </Field>
+            )}
             <div className="field span-2">
               <span className="field-label">Color</span>
               <div className="swatches">

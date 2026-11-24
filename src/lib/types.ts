@@ -3,6 +3,8 @@ export type SprintStatus = 'planned' | 'active' | 'completed'
 export type PaymentStatus = 'pending' | 'invoiced' | 'paid' | 'cancelled'
 /** Stand-up and meeting notes are Markdown, or an HTML document shown as designed. */
 export type NotesFormat = 'markdown' | 'html'
+/** A fixed total, or an hourly rate with optional budgeted hours. */
+export type BudgetType = 'fixed' | 'hourly'
 
 /** Dates are ISO calendar dates (`yyyy-MM-dd`), timestamps are ISO strings. */
 export interface Project {
@@ -16,7 +18,12 @@ export interface Project {
   color: string
   /** ISO 4217 code, e.g. USD */
   currency: string
+  budget_type: BudgetType
+  /** Total contract value, for fixed-price projects. */
   budget: number | null
+  /** For hourly projects. */
+  hourly_rate: number | null
+  budget_hours: number | null
   start_date: string | null
   end_date: string | null
   created_at: string
@@ -25,7 +32,18 @@ export interface Project {
 
 export type ProjectInput = Pick<
   Project,
-  'name' | 'client' | 'description' | 'status' | 'color' | 'currency' | 'budget' | 'start_date' | 'end_date'
+  | 'name'
+  | 'client'
+  | 'description'
+  | 'status'
+  | 'color'
+  | 'currency'
+  | 'budget_type'
+  | 'budget'
+  | 'hourly_rate'
+  | 'budget_hours'
+  | 'start_date'
+  | 'end_date'
 >
 
 export interface Standup {

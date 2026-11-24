@@ -4,6 +4,7 @@ import { ErrorBox } from '../../components/Feedback'
 import { Markdown } from '../../components/Markdown'
 import { NotesView } from '../../components/NotesView'
 import * as api from '../../lib/api'
+import { budgetTotal, formatHours, formatRate, isHourly } from '../../lib/budget'
 import { formatDate, formatMoney, formatRange, formatRelativeDay, todayISO } from '../../lib/format'
 import { meetingWhen } from '../../lib/meetings'
 import { paymentStatus, summarizePayments } from '../../lib/payments'
@@ -38,6 +39,7 @@ export function OverviewTab() {
   const nextSprint = sprints.filter((s) => s.start_date > today).at(-1)
   const summary = summarizePayments(payments, today)
   const money = (n: number) => formatMoney(n, project.currency)
+  const budget = budgetTotal(project)
 
   return (
     <div className="overview-grid">
@@ -139,11 +141,27 @@ export function OverviewTab() {
               <dd className="text-red">{money(summary.overdue)}</dd>
             </div>
           )}
-          {project.budget != null && (
+          {isHourly(project) && project.hourly_rate != null && (
+            <div>
+              <dt>Hourly rate</dt>
+              <dd>{formatRate(project.hourly_rate, project.currency)}</dd>
+            </div>
+          )}
+          {isHourly(project) && project.budget_hours != null ? (
             <div>
               <dt>Budget</dt>
-              <dd>{money(project.budget)}</dd>
+              <dd>
+                {budget != null && `${money(budget)} · `}
+                {formatHours(project.budget_hours)}
+              </dd>
             </div>
+          ) : (
+            budget != null && (
+              <div>
+                <dt>Budget</dt>
+                <dd>{money(budget)}</dd>
+              </div>
+            )
           )}
         </dl>
         {summary.next && (

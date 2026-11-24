@@ -7,6 +7,7 @@ import { Modal } from '../../components/Modal'
 import { Loading } from '../../components/Skeleton'
 import { Stat } from '../../components/Stat'
 import * as api from '../../lib/api'
+import { budgetTotal, formatHours, formatRate, isHourly } from '../../lib/budget'
 import { cx, errorMessage, formatDate, formatMoney, formatRelativeDay, plural, todayISO } from '../../lib/format'
 import { isOpenPayment, paymentStatus, summarizePayments } from '../../lib/payments'
 import { PAYMENT_STATUS, PAYMENT_STATUSES } from '../../lib/status'
@@ -40,8 +41,15 @@ export function PaymentsTab() {
   const markPaid = (p: Payment) => run(() => api.updatePayment(p.id, { status: 'paid', paid_date: today }))
   const remove = (p: Payment) => window.confirm(`Delete "${p.title}"?`) && run(() => api.deletePayment(p.id))
 
-  const budget = project.budget != null && project.budget > 0 ? Number(project.budget) : null
+  const total = budgetTotal(project)
+  const budget = total != null && total > 0 ? total : null
   const scale = Math.max(budget ?? 0, summary.total) || 1
+  const budgetHint =
+    budget != null
+      ? `Budget ${money(budget)}${isHourly(project) && project.budget_hours != null ? ` (${formatHours(project.budget_hours)})` : ''}`
+      : isHourly(project) && project.hourly_rate != null
+        ? formatRate(project.hourly_rate, project.currency)
+        : plural(list.length, 'payment')
 
   return (
     <div className="stack">
@@ -50,7 +58,7 @@ export function PaymentsTab() {
       ) : (
         <>
           <div className="stats">
-            <Stat label="Scheduled" value={money(summary.total)} hint={budget != null ? `Budget ${money(budget)}` : `${plural(list.length, 'payment')}`} />
+            <Stat label="Scheduled" value={money(summary.total)} hint={budgetHint} />
             <Stat
               label="Received"
               value={money(summary.paid)}
