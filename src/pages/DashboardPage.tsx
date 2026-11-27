@@ -1,8 +1,11 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { addDays, subDays } from 'date-fns'
+import { Button } from '@ui-sdk/react/button'
+import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
 import { PaymentStatusBadge, ProjectStatusBadge } from '../components/Badges'
 import { EmptyState, ErrorBox } from '../components/Feedback'
+import { SelectBox } from '../components/SelectBox'
 import { Stat } from '../components/Stat'
 import * as api from '../lib/api'
 import { cx, formatDate, formatMoney, formatRelativeDay, plural, toISODate, todayISO } from '../lib/format'
@@ -20,6 +23,11 @@ type Filter = 'open' | 'all' | ProjectStatus
 
 const UPCOMING_DAYS = 30
 const MEETING_DAYS = 7
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'open', label: 'Open projects' },
+  { value: 'all', label: 'All projects' },
+  ...PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS[s].label })),
+]
 
 export function DashboardPage() {
   const today = todayISO()
@@ -35,9 +43,9 @@ export function DashboardPage() {
           <h1>Projects</h1>
           <p className="muted">{formatDate(today, 'EEEE, MMMM d, yyyy')}</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+        <Button className="btn btn-primary" onClick={() => setCreating(true)}>
           + New project
-        </button>
+        </Button>
       </div>
 
       {dash.error ? (
@@ -113,9 +121,9 @@ function DashboardContent({ data, today, onCreate }: DashboardContentProps) {
     return (
       <EmptyState title="No projects yet">
         <p className="muted">Create a project to start tracking stand-ups, sprints and payments.</p>
-        <button type="button" className="btn btn-primary" onClick={onCreate}>
+        <Button className="btn btn-primary" onClick={onCreate}>
           Create your first project
-        </button>
+        </Button>
       </EmptyState>
     )
   }
@@ -161,9 +169,13 @@ function DashboardContent({ data, today, onCreate }: DashboardContentProps) {
                   {lastStandup === today ? (
                     <span className="text-green small">✓ Done</span>
                   ) : (
-                    <Link className="btn btn-sm" to={`/projects/${p.id}/standups?date=${today}`}>
+                    <Button
+                      className="btn btn-sm"
+                      aria-label={`Write ${p.name} stand-up`}
+                      render={<Link to={`/projects/${p.id}/standups?date=${today}`} />}
+                    >
                       Write
-                    </Link>
+                    </Button>
                   )}
                 </li>
               ))}
@@ -227,16 +239,13 @@ function DashboardContent({ data, today, onCreate }: DashboardContentProps) {
       <div className="toolbar">
         <h2 className="toolbar-title">All projects</h2>
         <div className="spacer" />
-        <input className="search" type="search" placeholder="Search projects…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter by status">
-          <option value="open">Open projects</option>
-          <option value="all">All projects</option>
-          {PROJECT_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {PROJECT_STATUS[s].label}
-            </option>
-          ))}
-        </select>
+        <InputGroup className="search">
+          <Input type="search" aria-label="Search projects" placeholder="Search projects…" value={query} onValueChange={setQuery} />
+          <InputClear className="icon-btn search-clear" aria-label="Clear search">
+            ×
+          </InputClear>
+        </InputGroup>
+        <SelectBox className="toolbar-select" aria-label="Filter by status" value={filter} onValueChange={setFilter} options={FILTERS} />
       </div>
 
       {visible.length === 0 ? (

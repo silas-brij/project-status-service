@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Field as FieldRoot, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { cx } from '../lib/format'
 
 interface FieldProps {
@@ -10,10 +11,10 @@ interface FieldProps {
 
 export function Field({ label, hint, className, children }: FieldProps) {
   return (
-    <label className={cx('field', className)}>
-      <span className="field-label">{label}</span>
+    <FieldRoot className={cx('field', className)}>
+      <FieldLabel className="field-label">{label}</FieldLabel>
       {children}
-      {hint && <span className="field-hint">{hint}</span>}
-    </label>
+      {hint && <FieldDescription className="field-hint">{hint}</FieldDescription>}
+    </FieldRoot>
   )
 }

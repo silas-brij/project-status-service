@@ -1,9 +1,18 @@
 import { Fragment, useState, type FormEvent } from 'react'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
+import { Button } from '@ui-sdk/react/button'
+import { DialogClose } from '@ui-sdk/react/dialog'
+import { Input } from '@ui-sdk/react/input'
+import { Textarea } from '@ui-sdk/react/textarea'
+import { Timeline, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '@ui-sdk/react/timeline'
 import { PaymentStatusBadge } from '../../components/Badges'
+import { confirmAction } from '../../components/Confirm'
+import { DateField } from '../../components/DateField'
+import { DecimalInput } from '../../components/DecimalInput'
 import { EmptyState, ErrorBox } from '../../components/Feedback'
 import { Field } from '../../components/Field'
 import { Modal } from '../../components/Modal'
+import { SelectBox } from '../../components/SelectBox'
 import { Loading } from '../../components/Skeleton'
 import { Stat } from '../../components/Stat'
 import * as api from '../../lib/api'
@@ -15,6 +24,8 @@ import type { Payment, PaymentStatus, Project } from '../../lib/types'
 import { useAsync } from '../../lib/useAsync'
 import { PaymentsSummarySkeleton, PaymentTimelineSkeleton } from '../skeletons'
 import { useProject } from './ProjectLayout'
+
+const STATUS_OPTIONS = PAYMENT_STATUSES.map((s) => ({ value: s, label: PAYMENT_STATUS[s].label }))
 
 export function PaymentsTab() {
   const { project } = useProject()
@@ -39,7 +50,15 @@ export function PaymentsTab() {
   }
 
   const markPaid = (p: Payment) => run(() => api.updatePayment(p.id, { status: 'paid', paid_date: today }))
-  const remove = (p: Payment) => window.confirm(`Delete "${p.title}"?`) && run(() => api.deletePayment(p.id))
+  async function remove(p: Payment) {
+    const ok = await confirmAction({
+      title: 'Delete this payment?',
+      description: `"${p.title}" (${formatMoney(p.amount, project.currency)}) leaves the timeline and the totals.`,
+      confirmLabel: 'Delete forever',
+      danger: true,
+    })
+    if (ok) await run(() => api.deletePayment(p.id))
+  }
 
   const total = budgetTotal(project)
   const budget = total != null && total > 0 ? total : null
@@ -103,9 +122,9 @@ export function PaymentsTab() {
       <div className="toolbar">
         <h2 className="toolbar-title">Payment timeline</h2>
         <div className="spacer" />
-        <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
+        <Button className="btn btn-primary" onClick={() => setEditing('new')}>
           + Add payment
-        </button>
+        </Button>
       </div>
 
       {(error || payments.error) && <ErrorBox>{error ?? payments.error}</ErrorBox>}
@@ -117,20 +136,20 @@ export function PaymentsTab() {
       ) : list.length === 0 ? (
         <EmptyState title="No payments yet">
           <p className="muted">Add deposits, milestones and invoices to see the project's payment timeline.</p>
-          <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
+          <Button className="btn btn-primary" onClick={() => setEditing('new')}>
             Add the first payment
-          </button>
+          </Button>
         </EmptyState>
       ) : (
-        <ol className="timeline">
+        <Timeline className="timeline" aria-label="Payment timeline">
           {list.map((p, i) => (
             <Fragment key={p.id}>
               {i === todayIndex && <TodayMarker today={today} />}
-              <PaymentItem payment={p} project={project} today={today} onEdit={() => setEditing(p)} onMarkPaid={() => markPaid(p)} onDelete={() => remove(p)} />
+              <PaymentItem payment={p} project={project} today={today} onEdit={() => setEditing(p)} onMarkPaid={() => markPaid(p)} onDelete={() => void remove(p)} />
             </Fragment>
           ))}
           {todayIndex === -1 && <TodayMarker today={today} />}
-        </ol>
+        </Timeline>
       )}
 
       {editing && (
@@ -151,9 +170,11 @@ export function PaymentsTab() {
 
 function TodayMarker({ today }: { today: string }) {
   return (
-    <li className="timeline-today">
-      <span>Today · {formatDate(today, 'MMM d')}</span>
-    </li>
+    <TimelineItem className="timeline-today" status="current">
+      <TimelineTitle render={<span />}>
+        Today · <TimelineTime dateTime={today}>{formatDate(today, 'MMM d')}</TimelineTime>
+      </TimelineTitle>
+    </TimelineItem>
   )
 }
 
@@ -175,16 +196,16 @@ function PaymentItem({ payment: p, project, today, onEdit, onMarkPaid, onDelete 
   else when = `Due ${formatRelativeDay(p.due_date, today)}`
 
   return (
-    <li className={cx('timeline-item', `is-${status}`)}>
-      <span className="timeline-dot" aria-hidden="true" />
-      <div className="timeline-date">
+    <TimelineItem className="timeline-item" data-status={status}>
+      <TimelineMarker className="timeline-dot" />
+      <TimelineTime className="timeline-date" dateTime={p.due_date}>
         <strong>{formatDate(p.due_date, 'MMM d')}</strong>
         <span>{formatDate(p.due_date, 'yyyy')}</span>
-      </div>
+      </TimelineTime>
       <div className="card timeline-card">
         <div className="timeline-card-main">
           <div className="min-w-0">
-            <div className="timeline-title">{p.title}</div>
+            <TimelineTitle className="timeline-title">{p.title}</TimelineTitle>
             <div className="muted small">{when}</div>
           </div>
           <div className="timeline-amount">{formatMoney(p.amount, project.currency)}</div>
@@ -194,19 +215,19 @@ function PaymentItem({ payment: p, project, today, onEdit, onMarkPaid, onDelete 
           <PaymentStatusBadge status={status} />
           <div className="spacer" />
           {isOpenPayment(p) && (
-            <button type="button" className="btn btn-sm" onClick={onMarkPaid}>
+            <Button className="btn btn-sm" aria-label={`Mark paid: ${p.title}`} onClick={onMarkPaid}>
               ✓ Mark paid
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn btn-sm" onClick={onEdit}>
+          <Button className="btn btn-sm" aria-label={`Edit ${p.title}`} onClick={onEdit}>
             Edit
-          </button>
-          <button type="button" className="btn btn-sm btn-danger-ghost" onClick={onDelete}>
+          </Button>
+          <Button className="btn btn-sm btn-danger-ghost" aria-label={`Delete ${p.title}`} onClick={onDelete}>
             Delete
-          </button>
+          </Button>
         </div>
       </div>
-    </li>
+    </TimelineItem>
   )
 }
 
@@ -223,7 +244,7 @@ interface PaymentFormModalProps {
 function PaymentFormModal({ projectId, currency, payment, onClose, onSaved }: PaymentFormModalProps) {
   const [form, setForm] = useState({
     title: payment?.title ?? '',
-    amount: payment ? String(payment.amount) : '',
+    amount: payment ? payment.amount : (null as number | null),
     due_date: payment?.due_date ?? todayISO(),
     status: payment?.status ?? ('pending' as PaymentStatus),
     paid_date: payment?.paid_date ?? '',
@@ -242,7 +263,7 @@ function PaymentFormModal({ projectId, currency, payment, onClose, onSaved }: Pa
       const paid = form.status === 'paid'
       const input = {
         title: form.title.trim(),
-        amount: Number(form.amount),
+        amount: form.amount ?? 0,
         due_date: form.due_date,
         status: form.status,
         paid_date: paid ? form.paid_date || todayISO() : null,
@@ -264,47 +285,39 @@ function PaymentFormModal({ projectId, currency, payment, onClose, onSaved }: Pa
           {error && <ErrorBox>{error}</ErrorBox>}
           <div className="form-grid">
             <Field label="Title" className="span-2">
-              <input required autoFocus value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Deposit, Milestone 2, Final invoice" />
+              <Input required data-autofocus value={form.title} onValueChange={(v) => set('title', v)} placeholder="e.g. Deposit, Milestone 2, Final invoice" />
             </Field>
             <Field label={`Amount (${currency})`}>
-              <input type="number" required min="0" step="0.01" value={form.amount} onChange={(e) => set('amount', e.target.value)} />
+              <DecimalInput required value={form.amount} onChange={(v) => set('amount', v)} />
             </Field>
             <Field label="Due date">
-              <input type="date" required value={form.due_date} onChange={(e) => set('due_date', e.target.value)} />
+              <DateField required value={form.due_date} onChange={(v) => set('due_date', v)} />
             </Field>
             <Field label="Status">
-              <select
+              <SelectBox
                 value={form.status}
-                onChange={(e) => {
-                  const status = e.target.value as PaymentStatus
+                options={STATUS_OPTIONS}
+                onValueChange={(status) =>
                   setForm((f) => ({ ...f, status, paid_date: status === 'paid' && !f.paid_date ? todayISO() : f.paid_date }))
-                }}
-              >
-                {PAYMENT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {PAYMENT_STATUS[s].label}
-                  </option>
-                ))}
-              </select>
+                }
+              />
             </Field>
             {form.status === 'paid' && (
               <Field label="Paid on">
-                <input type="date" required value={form.paid_date} onChange={(e) => set('paid_date', e.target.value)} />
+                <DateField required value={form.paid_date} onChange={(v) => set('paid_date', v)} />
               </Field>
             )}
             <Field label="Notes" className="span-2">
-              <textarea rows={3} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Invoice number, payment terms…" />
+              <Textarea rows={3} value={form.notes} onValueChange={(v) => set('notes', v)} placeholder="Invoice number, payment terms…" />
             </Field>
           </div>
         </div>
         <div className="modal-footer">
           <div className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : payment ? 'Save changes' : 'Add payment'}
-          </button>
+          <DialogClose className="btn">Cancel</DialogClose>
+          <Button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Saving…' : payment ? 'Save changes' : 'Save payment'}
+          </Button>
         </div>
       </form>
     </Modal>

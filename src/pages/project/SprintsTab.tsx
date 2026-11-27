@@ -1,12 +1,20 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { addDays, parseISO } from 'date-fns'
+import { Button } from '@ui-sdk/react/button'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
+import { DialogClose } from '@ui-sdk/react/dialog'
+import { Input } from '@ui-sdk/react/input'
 import { SprintStatusBadge } from '../../components/Badges'
+import { confirmAction } from '../../components/Confirm'
+import { DateField } from '../../components/DateField'
 import { EmptyState, ErrorBox } from '../../components/Feedback'
 import { Field } from '../../components/Field'
 import { Markdown } from '../../components/Markdown'
 import { MarkdownEditor } from '../../components/MarkdownEditor'
 import { Modal } from '../../components/Modal'
+import { ProgressBar } from '../../components/ProgressBar'
+import { Chevron, SelectBox } from '../../components/SelectBox'
 import { Loading } from '../../components/Skeleton'
 import * as api from '../../lib/api'
 import { cx, errorMessage, formatRange, toISODate, todayISO } from '../../lib/format'
@@ -17,6 +25,8 @@ import { useAsync } from '../../lib/useAsync'
 import { SprintListSkeleton } from '../skeletons'
 import { useProject } from './ProjectLayout'
 
+const STATUS_OPTIONS = SPRINT_STATUSES.map((s) => ({ value: s, label: SPRINT_STATUS[s].label }))
+
 export function SprintsTab() {
   const { project } = useProject()
   const sprints = useAsync(() => api.listSprints(project.id), [project.id])
@@ -26,7 +36,13 @@ export function SprintsTab() {
   const list = sprints.data ?? []
 
   async function remove(s: Sprint) {
-    if (!window.confirm(`Delete "${s.name}"?`)) return
+    const ok = await confirmAction({
+      title: 'Delete this sprint?',
+      description: `"${s.name}" and its goal and notes are deleted. Stand-ups and meetings stay.`,
+      confirmLabel: 'Delete forever',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await api.deleteSprint(s.id)
       sprints.reload()
@@ -40,9 +56,9 @@ export function SprintsTab() {
       <div className="toolbar">
         <h2 className="toolbar-title">Sprints</h2>
         <div className="spacer" />
-        <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
+        <Button className="btn btn-primary" onClick={() => setEditing('new')}>
           + New sprint
-        </button>
+        </Button>
       </div>
 
       {(error || sprints.error) && <ErrorBox>{error ?? sprints.error}</ErrorBox>}
@@ -54,9 +70,9 @@ export function SprintsTab() {
       ) : list.length === 0 ? (
         <EmptyState title="No sprints yet">
           <p className="muted">Plan your work in time-boxed sprints. They also show up on the stand-up calendar.</p>
-          <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
+          <Button className="btn btn-primary" onClick={() => setEditing('new')}>
             Plan the first sprint
-          </button>
+          </Button>
         </EmptyState>
       ) : (
         list.map((s) => {
@@ -75,20 +91,22 @@ export function SprintsTab() {
                   </div>
                 </div>
                 <div className="btn-group">
-                  <Link className="btn btn-sm" to={`/projects/${project.id}/standups?date=${standupDate}`}>
+                  <Button
+                    className="btn btn-sm"
+                    aria-label={`Stand-ups during ${s.name}`}
+                    render={<Link to={`/projects/${project.id}/standups?date=${standupDate}`} />}
+                  >
                     Stand-ups
-                  </Link>
-                  <button type="button" className="btn btn-sm" onClick={() => setEditing(s)}>
+                  </Button>
+                  <Button className="btn btn-sm" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}>
                     Edit
-                  </button>
-                  <button type="button" className="btn btn-sm btn-danger-ghost" onClick={() => remove(s)}>
+                  </Button>
+                  <Button className="btn btn-sm btn-danger-ghost" aria-label={`Delete ${s.name}`} onClick={() => void remove(s)}>
                     Delete
-                  </button>
+                  </Button>
                 </div>
               </div>
-              <div className="progress">
-                <div className="progress-bar" style={{ width: `${progress.pct}%` }} />
-              </div>
+              <ProgressBar value={progress.pct} label={`${s.name} progress`} valueText={progressLabel(progress)} />
               <div className="muted small">{progressLabel(progress)}</div>
               {s.goal && (
                 <p className="sprint-goal">
@@ -96,10 +114,15 @@ export function SprintsTab() {
                 </p>
               )}
               {s.notes && (
-                <details className="sprint-notes">
-                  <summary>Notes</summary>
-                  <Markdown>{s.notes}</Markdown>
-                </details>
+                <Collapsible className="sprint-notes">
+                  <CollapsibleTrigger className="sprint-notes-trigger" aria-label={`${s.name} notes`}>
+                    <Chevron />
+                    Notes
+                  </CollapsibleTrigger>
+                  <CollapsiblePanel className="sprint-notes-panel">
+                    <Markdown>{s.notes}</Markdown>
+                  </CollapsiblePanel>
+                </Collapsible>
               )}
             </article>
           )
@@ -197,36 +220,30 @@ function SprintFormModal({ projectId, sprint, existing, onClose, onSaved }: Spri
           {error && <ErrorBox>{error}</ErrorBox>}
           <div className="form-grid">
             <Field label="Name">
-              <input required autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} />
+              <Input required data-autofocus value={form.name} onValueChange={(v) => set('name', v)} />
             </Field>
             <Field label="Status">
-              <select value={form.status} onChange={(e) => set('status', e.target.value as SprintStatus)}>
-                {SPRINT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {SPRINT_STATUS[s].label}
-                  </option>
-                ))}
-              </select>
+              <SelectBox value={form.status} onValueChange={(v) => set('status', v)} options={STATUS_OPTIONS} />
             </Field>
             <Field label="Start date">
-              <input type="date" required value={form.start_date} onChange={(e) => set('start_date', e.target.value)} />
+              <DateField required value={form.start_date} onChange={(v) => set('start_date', v)} />
             </Field>
             <Field
               label="End date"
               hint={
                 <span className="btn-row">
                   {[1, 2, 3, 4].map((w) => (
-                    <button key={w} type="button" className="link-btn" onClick={() => setWeeks(w)}>
+                    <Button key={w} className="link-btn" onClick={() => setWeeks(w)}>
                       {w} wk
-                    </button>
+                    </Button>
                   ))}
                 </span>
               }
             >
-              <input type="date" required value={form.end_date} min={form.start_date} onChange={(e) => set('end_date', e.target.value)} />
+              <DateField required value={form.end_date} min={form.start_date} onChange={(v) => set('end_date', v)} />
             </Field>
             <Field label="Sprint goal" className="span-2">
-              <input value={form.goal} onChange={(e) => set('goal', e.target.value)} placeholder="What should be true at the end of this sprint?" />
+              <Input value={form.goal} onValueChange={(v) => set('goal', v)} placeholder="What should be true at the end of this sprint?" />
             </Field>
             <div className="field span-2">
               <span className="field-label">Notes</span>
@@ -236,12 +253,10 @@ function SprintFormModal({ projectId, sprint, existing, onClose, onSaved }: Spri
         </div>
         <div className="modal-footer">
           <div className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <DialogClose className="btn">Cancel</DialogClose>
+          <Button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? 'Saving…' : sprint ? 'Save changes' : 'Create sprint'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

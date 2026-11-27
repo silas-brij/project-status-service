@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
+import { Button } from '@ui-sdk/react/button'
+import { Input } from '@ui-sdk/react/input'
+import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/react/password-input'
 import { ErrorBox } from '../components/Feedback'
 import { Field } from '../components/Field'
 import { Logo } from '../components/Layout'
@@ -73,37 +76,42 @@ export function LoginPage() {
         {notice && <div className="alert alert-success">{notice}</div>}
 
         <Field label="Email">
-          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input type="email" autoComplete="email" required value={email} onValueChange={setEmail} />
         </Field>
         <Field label="Password" hint={mode === 'signup' ? 'At least 6 characters.' : undefined}>
-          <input
-            type="password"
+          <PasswordInput
+            className="password-input"
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
             required
-            minLength={6}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+            onValueChange={setPassword}
+          >
+            {/* `pattern` rather than `minLength`: browsers check minLength only while a person types. */}
+            <PasswordInputControl pattern=".{6,}" title="At least 6 characters." />
+            <PasswordInputToggle className="icon-btn password-toggle" aria-label="Show password">
+              {(state) => (state.visible ? <EyeOffIcon /> : <EyeIcon />)}
+            </PasswordInputToggle>
+          </PasswordInput>
         </Field>
 
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <Button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
-        </button>
+        </Button>
 
         <p className="muted small center">
           {mode === 'signin' ? (
             <>
               No account yet?{' '}
-              <button type="button" className="link-btn" onClick={() => switchMode('signup')}>
+              <Button className="link-btn" onClick={() => switchMode('signup')}>
                 Create one
-              </button>
+              </Button>
             </>
           ) : (
             <>
               Already have an account?{' '}
-              <button type="button" className="link-btn" onClick={() => switchMode('signin')}>
+              <Button className="link-btn" onClick={() => switchMode('signin')}>
                 Sign in
-              </button>
+              </Button>
             </>
           )}
         </p>
@@ -111,6 +119,20 @@ export function LoginPage() {
     </div>
   )
 }
+
+const EyeIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+)
+
+const EyeOffIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20" />
+  </svg>
+)
 
 function LoginSkeleton() {
   return (

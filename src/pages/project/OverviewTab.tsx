@@ -1,8 +1,10 @@
 import { Link } from 'react-router'
+import { Button } from '@ui-sdk/react/button'
 import { PaymentStatusBadge, SprintStatusBadge } from '../../components/Badges'
 import { ErrorBox } from '../../components/Feedback'
 import { Markdown } from '../../components/Markdown'
 import { NotesView } from '../../components/NotesView'
+import { ProgressBar } from '../../components/ProgressBar'
 import * as api from '../../lib/api'
 import { budgetTotal, formatHours, formatRate, isHourly } from '../../lib/budget'
 import { formatDate, formatMoney, formatRange, formatRelativeDay, todayISO } from '../../lib/format'
@@ -46,9 +48,9 @@ export function OverviewTab() {
       <section className="card">
         <div className="card-head">
           <h2 className="card-title">{standup?.date === today ? "Today's stand-up" : 'Latest stand-up'}</h2>
-          <Link className="btn btn-sm" to={`${base}/standups?date=${today}`}>
+          <Button className="btn btn-sm" render={<Link to={`${base}/standups?date=${today}`} />}>
             {standup?.date === today ? 'Open' : 'Write today'}
-          </Link>
+          </Button>
         </div>
         {standup ? (
           <>
@@ -67,9 +69,9 @@ export function OverviewTab() {
       <section className="card">
         <div className="card-head">
           <h2 className="card-title">Upcoming meetings</h2>
-          <Link className="btn btn-sm" to={`${base}/meetings`}>
+          <Button className="btn btn-sm" render={<Link to={`${base}/meetings`} />}>
             All meetings
-          </Link>
+          </Button>
         </div>
         {upcoming.length === 0 ? (
           <p className="muted">No upcoming meetings.</p>
@@ -90,9 +92,9 @@ export function OverviewTab() {
       <section className="card">
         <div className="card-head">
           <h2 className="card-title">Current sprint</h2>
-          <Link className="btn btn-sm" to={`${base}/sprints`}>
+          <Button className="btn btn-sm" render={<Link to={`${base}/sprints`} />}>
             All sprints
-          </Link>
+          </Button>
         </div>
         {sprint && progress ? (
           <div className="stack-sm">
@@ -101,9 +103,7 @@ export function OverviewTab() {
               <SprintStatusBadge status={sprint.status} />
             </div>
             <div className="muted small">{formatRange(sprint.start_date, sprint.end_date)}</div>
-            <div className="progress">
-              <div className="progress-bar" style={{ width: `${progress.pct}%` }} />
-            </div>
+            <ProgressBar value={progress.pct} label={`${sprint.name} progress`} valueText={progressLabel(progress)} />
             <div className="small">{progressLabel(progress)}</div>
             {sprint.goal && (
               <p>
@@ -122,9 +122,9 @@ export function OverviewTab() {
       <section className="card">
         <div className="card-head">
           <h2 className="card-title">Payments</h2>
-          <Link className="btn btn-sm" to={`${base}/payments`}>
+          <Button className="btn btn-sm" render={<Link to={`${base}/payments`} />}>
             Timeline
-          </Link>
+          </Button>
         </div>
         <dl className="meta-list">
           <div>

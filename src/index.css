@@ -1,3 +1,11 @@
+@layer ui-sdk;
+
+@layer ui-sdk {
+  :where([data-slot][hidden]:not([hidden='until-found'])) {
+    display: none !important;
+  }
+}
+
 /* ==========================================================================
    Tokens
    ========================================================================== */
@@ -26,6 +34,7 @@
   --blue-soft: #e8effd;
   --red: #c42020;
   --red-soft: #fdeaea;
+  --on-red: #ffffff;
   --gray: #4b5563;
   --gray-soft: #eef0f3;
   --purple: #7e22ce;
@@ -74,6 +83,7 @@
     --blue-soft: #172649;
     --red: #f87171;
     --red-soft: #3a1717;
+    --on-red: #1a0707;
     --gray: #aab1bd;
     --gray-soft: #262a32;
     --purple: #d0b3ff;
@@ -434,9 +444,14 @@ textarea {
   background: var(--surface-2);
   text-decoration: none;
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.btn[data-pending] {
+  cursor: progress;
+  opacity: 0.7;
 }
 
 .btn-primary {
@@ -461,6 +476,15 @@ textarea {
 }
 .btn-danger-ghost:hover {
   background: var(--red-soft);
+}
+
+.btn-danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--on-red);
+}
+.btn-danger:hover {
+  background: color-mix(in srgb, var(--red) 88%, black);
 }
 
 .btn-sm {
@@ -515,7 +539,7 @@ textarea {
   border-radius: var(--radius-sm);
   background: var(--surface-3);
 }
-.segmented button {
+.segmented [data-slot='segmented-control-item'] {
   border: 0;
   background: transparent;
   padding: 4px 14px;
@@ -525,7 +549,7 @@ textarea {
   color: var(--text-2);
   cursor: pointer;
 }
-.segmented button.active {
+.segmented [data-slot='segmented-control-item'][data-checked] {
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-sm);
@@ -535,7 +559,11 @@ textarea {
    Forms
    ========================================================================== */
 /* :where() keeps specificity at zero so component rules (e.g. .toolbar select) win. */
-:where(input:not([type='color'], [type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+:where(
+    input:not([type='color'], [type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [aria-hidden='true'], [data-slot='time-input-segment']),
+    select,
+    textarea:not([aria-hidden='true'])
+  ) {
   width: 100%;
   min-height: 38px;
   padding: 8px 11px;
@@ -556,13 +584,31 @@ textarea {
   line-height: 1.55;
 }
 
-.toolbar select,
+.toolbar .toolbar-select,
 .toolbar .search {
   width: auto;
   min-width: 180px;
+}
+.toolbar .toolbar-select,
+.toolbar .search input {
   min-height: 34px;
   padding-top: 5px;
   padding-bottom: 5px;
+}
+.search {
+  position: relative;
+}
+.search input {
+  padding-right: 34px;
+}
+.search-clear {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 28px;
+  height: 28px;
+  translate: 0 -50%;
+  font-size: 18px;
 }
 
 .field {
@@ -570,6 +616,16 @@ textarea {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* Floated, a legend joins the flex layout like any other child. */
+fieldset.field > legend {
+  float: left;
+  padding: 0;
 }
 .field-label {
   font-size: 13px;
@@ -601,6 +657,7 @@ textarea {
   gap: 8px;
 }
 
+.color-picker,
 .swatches {
   display: flex;
   align-items: center;
@@ -610,22 +667,232 @@ textarea {
 .swatch {
   width: 28px;
   height: 28px;
+  padding: 0;
   border-radius: 50%;
   border: 2px solid var(--surface);
+  background: var(--color-picker-color);
   box-shadow: 0 0 0 1px var(--border-strong);
   cursor: pointer;
 }
-.swatch[aria-pressed='true'] {
+.swatch[data-selected] {
   box-shadow: 0 0 0 2px var(--text);
 }
-.swatches input[type='color'] {
-  width: 36px;
+.custom-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 30px;
-  padding: 0 2px;
+  padding: 0 10px 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.custom-color:hover {
+  background: var(--surface-2);
+}
+.swatch-preview {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-picker-color);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+}
+.color-popup {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.color-area {
+  position: relative;
+  height: 150px;
+  border-radius: var(--radius-sm);
+  background: var(--color-area-background);
+  touch-action: none;
+}
+.color-slider {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--color-slider-background);
+  touch-action: none;
+}
+.color-thumb {
+  width: 16px;
+  height: 16px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: var(--color-picker-color);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), var(--shadow-sm);
+}
+.color-slider .color-thumb {
+  top: 50%;
+}
+.color-thumb:focus-visible {
+  outline-offset: 1px;
+}
+.color-input {
+  font-family: var(--mono);
+}
+
+/* ==========================================================================
+   Popups and pickers
+   ========================================================================== */
+/* Select, autocomplete and date picker lists keep the browser's popover box, so set one. */
+.popup {
+  min-width: var(--anchor-width);
+  max-height: min(320px, var(--available-height));
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+.popup-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: default;
+}
+.popup-item[data-highlighted] {
+  background: var(--surface-2);
+}
+.popup-item[data-selected] {
+  font-weight: 600;
+}
+.popup-check {
+  margin-left: auto;
+  color: var(--primary);
+}
+.popup-empty {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.popup.calendar {
+  width: 290px;
+  max-height: none;
+  padding: 10px;
+}
+
+.select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
+  text-align: left;
   cursor: pointer;
+}
+.select-trigger[data-open] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.date-field {
+  position: relative;
+}
+.date-field-input {
+  padding-right: 40px;
+}
+.date-field-trigger {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  translate: 0 -50%;
+}
+.date-field-trigger svg {
+  width: 16px;
+  height: 16px;
+}
+
+.time-input {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.time-input:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.time-input input {
+  width: 2.4ch;
+  padding: 1px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: center;
+  font: inherit;
+}
+.time-input input[data-type='dayPeriod'] {
+  width: 3.2ch;
+  margin-left: 4px;
+}
+.time-input input:focus {
+  outline: none;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+.time-input input::placeholder {
+  color: var(--muted);
+}
+
+.password-input {
+  position: relative;
+}
+.password-input input {
+  padding-right: 40px;
+}
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  translate: 0 -50%;
+}
+.password-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tooltip {
+  max-width: 280px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  box-shadow: var(--shadow-md);
+}
+.tooltip-shortcut {
+  margin-left: 6px;
+  opacity: 0.75;
 }
 
 /* ==========================================================================
@@ -830,30 +1097,41 @@ textarea {
 /* ==========================================================================
    Modal
    ========================================================================== */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgb(10 12 16 / 0.5);
-  animation: fade-in 0.12s ease-out;
-}
 .modal {
-  width: 100%;
+  width: calc(100% - 32px);
   max-width: 520px;
   max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   animation: pop-in 0.14s ease-out;
 }
+.modal::backdrop {
+  background: rgb(10 12 16 / 0.5);
+  animation: fade-in 0.12s ease-out;
+}
 .modal-wide {
   max-width: 720px;
+}
+.modal-confirm {
+  max-width: 440px;
+}
+.modal-confirm .modal-body {
+  gap: 8px;
+}
+.modal-confirm .modal-footer {
+  border-top: 0;
+  padding-top: 0;
+}
+.modal-confirm-title {
+  font-size: 17px;
 }
 .modal > form {
   display: flex;
@@ -1124,7 +1402,7 @@ textarea {
   color: var(--text);
   text-decoration: none;
 }
-.tab.active {
+.tab[data-selected] {
   color: var(--text);
   border-bottom-color: var(--project-color, var(--primary));
 }
@@ -1165,10 +1443,15 @@ textarea {
   justify-content: space-between;
   margin-bottom: 10px;
 }
+.calendar-heading {
+  font-size: 14px;
+  font-weight: 650;
+}
 .calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 2px;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px;
 }
 .calendar-weekday {
   padding: 4px 0;
@@ -1179,12 +1462,11 @@ textarea {
 }
 .calendar-day {
   position: relative;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 0;
+  height: 38px;
+  padding: 0;
   border-radius: var(--radius-sm);
-  background: transparent;
+  text-align: center;
+  vertical-align: middle;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -1192,24 +1474,28 @@ textarea {
 .calendar-day:hover {
   background: var(--surface-2);
 }
-.calendar-day.weekend {
+.calendar-day[data-weekend] {
   color: var(--muted);
 }
-.calendar-day.outside {
+.calendar-day[data-outside] {
   color: var(--border-strong);
 }
-.calendar-day.today {
+.calendar-day[data-today] {
   font-weight: 700;
   color: var(--primary);
   box-shadow: inset 0 0 0 1px var(--primary);
 }
-.calendar-day.selected {
+.calendar-day[data-selected] {
   background: var(--primary);
   color: var(--on-primary);
   font-weight: 700;
 }
+.calendar-day[data-disabled] {
+  color: var(--border-strong);
+  cursor: not-allowed;
+}
 /* Stand-up dot */
-.calendar-day.marked::before {
+.calendar-day[data-marked]::before {
   content: '';
   position: absolute;
   top: 5px;
@@ -1219,29 +1505,31 @@ textarea {
   border-radius: 50%;
   background: var(--green);
 }
-.calendar-day.selected.marked::before {
+.calendar-day[data-selected][data-marked]::before {
   background: var(--on-primary);
 }
 /* Sprint bar */
-.calendar-day.in-range::after {
+.calendar-day[data-sprint]::after {
   content: '';
   position: absolute;
-  left: -1px;
-  right: -1px;
+  left: -2px;
+  right: -2px;
   bottom: 3px;
   height: 3px;
   background: var(--project-color, var(--primary));
   opacity: 0.55;
 }
-.calendar-day.range-start::after {
+.calendar-day[data-sprint='start']::after {
   left: 6px;
   border-radius: 3px 0 0 3px;
 }
-.calendar-day.range-end::after {
+.calendar-day[data-sprint='end']::after {
   right: 6px;
   border-radius: 0 3px 3px 0;
 }
-.calendar-day.range-start.range-end::after {
+.calendar-day[data-sprint='single']::after {
+  left: 6px;
+  right: 6px;
   border-radius: 3px;
 }
 
@@ -1309,10 +1597,13 @@ textarea {
   text-align: left;
   cursor: pointer;
 }
+.date-list-item:focus-visible {
+  outline-offset: -2px;
+}
 .date-list-item:hover {
   background: var(--surface-2);
 }
-.date-list-item.active {
+.date-list-item[data-selected] {
   background: var(--primary-soft);
   color: var(--primary-text);
   font-weight: 600;
@@ -1416,7 +1707,7 @@ textarea {
   max-width: 100%;
   gap: 2px;
 }
-.day-meetings button {
+.day-meetings [data-slot='segmented-control-item'] {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
@@ -1427,7 +1718,7 @@ textarea {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.day-meetings button.active .day-meeting-time {
+.day-meetings [data-checked] .day-meeting-time {
   color: var(--text-2);
 }
 
@@ -1498,8 +1789,15 @@ textarea {
 .fullview {
   position: fixed;
   inset: 0;
-  z-index: 40; /* below .modal-backdrop, so the edit form opens on top */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   overflow-y: auto;
+  color: var(--text);
   background: var(--surface);
   animation: fade-in 0.12s ease-out;
 }
@@ -1708,7 +2006,11 @@ textarea {
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
 }
-.md-editor-tabs > button {
+.md-editor-tablist {
+  display: flex;
+  gap: 2px;
+}
+.md-editor-tab {
   padding: 6px 12px;
   border: 1px solid transparent;
   border-bottom: 0;
@@ -1720,7 +2022,7 @@ textarea {
   cursor: pointer;
   margin-bottom: -1px;
 }
-.md-editor-tabs > button.active {
+.md-editor-tab[data-selected] {
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);
@@ -1759,10 +2061,11 @@ textarea {
   display: flex;
   gap: 2px;
 }
-.rte-group + .rte-group {
-  margin-left: 6px;
-  padding-left: 6px;
-  border-left: 1px solid var(--border-strong);
+.rte-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 6px;
+  background: var(--border-strong);
 }
 .rte-btn {
   display: inline-grid;
@@ -1780,7 +2083,8 @@ textarea {
   background: var(--surface-3);
   color: var(--text);
 }
-.rte-btn[aria-pressed='true'] {
+.rte-btn[data-pressed],
+.rte-btn[data-active] {
   background: var(--primary-soft);
   color: var(--primary-text);
 }
@@ -1825,11 +2129,11 @@ textarea {
   margin: -4px 0;
 }
 .rte-link {
+  width: min(380px, calc(100vw - 32px));
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px;
 }
 .rte-link input {
   flex: 1;
@@ -1905,11 +2209,25 @@ textarea {
 .sprint-card-head .title-row {
   margin-bottom: 2px;
 }
-.sprint-notes summary {
-  cursor: pointer;
+.sprint-notes-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
   font-weight: 600;
   color: var(--text-2);
-  margin-bottom: 8px;
+  cursor: pointer;
+}
+.sprint-notes-trigger .chevron {
+  transition: rotate 0.15s;
+}
+.sprint-notes-trigger[data-closed] .chevron {
+  rotate: -90deg;
+}
+.sprint-notes-panel {
+  margin-top: 8px;
 }
 
 /* ==========================================================================
@@ -1971,6 +2289,7 @@ textarea {
   grid-template-columns: calc(var(--rail-x) - 16px) minmax(0, 1fr);
   gap: 40px;
   align-items: start;
+  border-radius: var(--radius);
 }
 .timeline-date {
   display: flex;
@@ -1993,24 +2312,24 @@ textarea {
   background: var(--surface);
   border: 3px solid var(--gray);
 }
-.timeline-item.is-paid .timeline-dot {
+.timeline-item[data-status='paid'] .timeline-dot {
   background: var(--green);
   border-color: var(--green);
 }
-.timeline-item.is-invoiced .timeline-dot {
+.timeline-item[data-status='invoiced'] .timeline-dot {
   border-color: var(--blue);
 }
-.timeline-item.is-overdue .timeline-dot {
+.timeline-item[data-status='overdue'] .timeline-dot {
   border-color: var(--red);
   background: var(--red);
 }
-.timeline-item.is-cancelled {
+.timeline-item[data-status='cancelled'] {
   opacity: 0.6;
 }
-.timeline-item.is-cancelled .timeline-amount {
+.timeline-item[data-status='cancelled'] .timeline-amount {
   text-decoration: line-through;
 }
-.timeline-item.is-overdue .timeline-card {
+.timeline-item[data-status='overdue'] .timeline-card {
   border-color: color-mix(in srgb, var(--red) 40%, var(--border));
 }
 
@@ -2063,7 +2382,7 @@ textarea {
   border-top: 2px dashed var(--primary);
   opacity: 0.6;
 }
-.timeline-today span {
+.timeline-today > span {
   position: relative;
   padding: 1px 10px;
   border-radius: 999px;

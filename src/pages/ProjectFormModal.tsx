@@ -1,8 +1,29 @@
 import { useState, type FormEvent } from 'react'
+import { Autocomplete, AutocompleteContent, AutocompleteEmpty, AutocompleteInput, AutocompleteItem, AutocompleteList } from '@ui-sdk/react/autocomplete'
+import { Button } from '@ui-sdk/react/button'
+import {
+  ColorPicker,
+  ColorPickerArea,
+  ColorPickerAreaThumb,
+  ColorPickerInput,
+  ColorPickerSlider,
+  ColorPickerSliderThumb,
+  ColorPickerSwatch,
+  ColorPickerSwatches,
+  ColorPickerSwatchItem,
+} from '@ui-sdk/react/color-picker'
+import { DialogClose } from '@ui-sdk/react/dialog'
+import { FieldLegend, FieldSet } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
+import { confirmAction } from '../components/Confirm'
+import { DateField } from '../components/DateField'
+import { DecimalInput } from '../components/DecimalInput'
 import { ErrorBox } from '../components/Feedback'
 import { Field } from '../components/Field'
 import { MarkdownEditor } from '../components/MarkdownEditor'
 import { Modal } from '../components/Modal'
+import { SelectBox } from '../components/SelectBox'
 import * as api from '../lib/api'
 import { budgetTotal } from '../lib/budget'
 import { errorMessage, formatMoney } from '../lib/format'
@@ -11,9 +32,11 @@ import type { BudgetType, Project, ProjectStatus } from '../lib/types'
 
 const COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#64748b']
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CNY', 'KRW', 'INR', 'AUD', 'CAD', 'CHF', 'SGD', 'HKD', 'BRL', 'MXN', 'UAH', 'PLN']
-
-const toInput = (n: number | null | undefined) => (n != null ? String(n) : '')
-const toNumber = (s: string) => (s === '' ? null : Number(s))
+const STATUS_OPTIONS = PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS[s].label }))
+const BUDGET_TYPES: { value: BudgetType; label: string }[] = [
+  { value: 'fixed', label: 'Fixed price' },
+  { value: 'hourly', label: 'Hourly' },
+]
 
 interface ProjectFormModalProps {
   project?: Project
@@ -31,9 +54,9 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
     color: project?.color ?? COLORS[0],
     currency: project?.currency ?? 'USD',
     budget_type: project?.budget_type ?? ('fixed' as BudgetType),
-    budget: toInput(project?.budget),
-    hourly_rate: toInput(project?.hourly_rate),
-    budget_hours: toInput(project?.budget_hours),
+    budget: project?.budget ?? null,
+    hourly_rate: project?.hourly_rate ?? null,
+    budget_hours: project?.budget_hours ?? null,
     start_date: project?.start_date ?? '',
     end_date: project?.end_date ?? '',
   })
@@ -46,9 +69,9 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
   const hourly = form.budget_type === 'hourly'
   const budget = {
     budget_type: form.budget_type,
-    budget: hourly ? null : toNumber(form.budget),
-    hourly_rate: hourly ? toNumber(form.hourly_rate) : null,
-    budget_hours: hourly ? toNumber(form.budget_hours) : null,
+    budget: hourly ? null : form.budget,
+    hourly_rate: hourly ? form.hourly_rate : null,
+    budget_hours: hourly ? form.budget_hours : null,
   }
   const hourlyTotal = hourly ? budgetTotal(budget) : null
   const currencyOk = /^[A-Z]{3}$/.test(form.currency.trim().toUpperCase())
@@ -83,9 +106,12 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
 
   async function remove() {
     if (!project || !onDeleted) return
-    const ok = window.confirm(
-      `Delete "${project.name}"?\n\nAll of its stand-ups, sprints and payments will be deleted too. This cannot be undone.`,
-    )
+    const ok = await confirmAction({
+      title: `Delete "${project.name}"?`,
+      description: 'All of its stand-ups, meetings, sprints and payments will be deleted too. This cannot be undone.',
+      confirmLabel: 'Delete forever',
+      danger: true,
+    })
     if (!ok) return
     setBusy(true)
     try {
@@ -104,44 +130,42 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
           {error && <ErrorBox>{error}</ErrorBox>}
           <div className="form-grid">
             <Field label="Project name" className="span-2">
-              <input required autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Acme mobile app" />
+              <Input required data-autofocus value={form.name} onValueChange={(v) => set('name', v)} placeholder="e.g. Acme mobile app" />
             </Field>
             <Field label="Client">
-              <input value={form.client} onChange={(e) => set('client', e.target.value)} placeholder="Optional" />
+              <Input value={form.client} onValueChange={(v) => set('client', v)} placeholder="Optional" />
             </Field>
             <Field label="Status">
-              <select value={form.status} onChange={(e) => set('status', e.target.value as ProjectStatus)}>
-                {PROJECT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {PROJECT_STATUS[s].label}
-                  </option>
-                ))}
-              </select>
+              <SelectBox value={form.status} onValueChange={(v) => set('status', v)} options={STATUS_OPTIONS} />
             </Field>
             <Field label="Start date">
-              <input type="date" value={form.start_date} onChange={(e) => set('start_date', e.target.value)} />
+              <DateField value={form.start_date} onChange={(v) => set('start_date', v)} />
             </Field>
             <Field label="End date">
-              <input type="date" value={form.end_date} onChange={(e) => set('end_date', e.target.value)} />
+              <DateField value={form.end_date} onChange={(v) => set('end_date', v)} min={form.start_date} />
             </Field>
             <Field label="Currency">
-              <input list="currency-options" value={form.currency} maxLength={3} onChange={(e) => set('currency', e.target.value)} />
-              <datalist id="currency-options">
-                {CURRENCIES.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
+              <Autocomplete value={form.currency} onValueChange={(v) => set('currency', v.toUpperCase())}>
+                <AutocompleteInput maxLength={3} autoCapitalize="characters" />
+                <AutocompleteContent className="popup" sideOffset={4}>
+                  <AutocompleteEmpty className="popup-empty">Any 3-letter code works.</AutocompleteEmpty>
+                  <AutocompleteList>
+                    {CURRENCIES.map((c) => (
+                      <AutocompleteItem key={c} value={c} className="popup-item">
+                        {c}
+                      </AutocompleteItem>
+                    ))}
+                  </AutocompleteList>
+                </AutocompleteContent>
+              </Autocomplete>
             </Field>
             <Field label="Budget type">
-              <select value={form.budget_type} onChange={(e) => set('budget_type', e.target.value as BudgetType)}>
-                <option value="fixed">Fixed price</option>
-                <option value="hourly">Hourly</option>
-              </select>
+              <SelectBox value={form.budget_type} onValueChange={(v) => set('budget_type', v)} options={BUDGET_TYPES} />
             </Field>
             {hourly ? (
               <>
                 <Field label="Hourly rate" hint="Optional — what one hour is billed at.">
-                  <input type="number" min="0" step="0.01" value={form.hourly_rate} onChange={(e) => set('hourly_rate', e.target.value)} />
+                  <DecimalInput value={form.hourly_rate} onChange={(v) => set('hourly_rate', v)} />
                 </Field>
                 <Field
                   label="Budgeted hours"
@@ -151,31 +175,40 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
                       : 'Optional — estimated or agreed hours.'
                   }
                 >
-                  <input type="number" min="0" step="0.01" value={form.budget_hours} onChange={(e) => set('budget_hours', e.target.value)} />
+                  <DecimalInput value={form.budget_hours} onChange={(v) => set('budget_hours', v)} />
                 </Field>
               </>
             ) : (
               <Field label="Budget" hint="Optional — total contract value.">
-                <input type="number" min="0" step="0.01" value={form.budget} onChange={(e) => set('budget', e.target.value)} />
+                <DecimalInput value={form.budget} onChange={(v) => set('budget', v)} />
               </Field>
             )}
-            <div className="field span-2">
-              <span className="field-label">Color</span>
-              <div className="swatches">
-                {COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className="swatch"
-                    style={{ background: c }}
-                    aria-label={`Color ${c}`}
-                    aria-pressed={form.color === c}
-                    onClick={() => set('color', c)}
-                  />
-                ))}
-                <input type="color" value={form.color} onChange={(e) => set('color', e.target.value)} aria-label="Custom color" />
-              </div>
-            </div>
+            <FieldSet className="field span-2">
+              <FieldLegend className="field-label">Color</FieldLegend>
+              <ColorPicker className="color-picker" aria-label="Project color" format="hex" value={form.color} onValueChange={(v) => set('color', v)}>
+                <ColorPickerSwatches className="swatches" aria-label="Preset colors">
+                  {COLORS.map((c) => (
+                    <ColorPickerSwatchItem key={c} value={c} className="swatch" />
+                  ))}
+                </ColorPickerSwatches>
+                <Popover>
+                  <PopoverTrigger className="custom-color" aria-label="Custom color">
+                    <ColorPickerSwatch className="swatch-preview" />
+                    Custom…
+                  </PopoverTrigger>
+                  <PopoverContent className="popup color-popup" side="bottom" align="start" sideOffset={6}>
+                    <PopoverTitle className="sr-only">Custom color</PopoverTitle>
+                    <ColorPickerArea className="color-area">
+                      <ColorPickerAreaThumb className="color-thumb" />
+                    </ColorPickerArea>
+                    <ColorPickerSlider channel="hue" className="color-slider">
+                      <ColorPickerSliderThumb className="color-thumb" />
+                    </ColorPickerSlider>
+                    <ColorPickerInput aria-label="Hex color" className="color-input" />
+                  </PopoverContent>
+                </Popover>
+              </ColorPicker>
+            </FieldSet>
             <div className="field span-2">
               <span className="field-label">Description</span>
               <MarkdownEditor label="Description" value={form.description} onChange={(v) => set('description', v)} rows={6} placeholder="Scope, links, contacts…" />
@@ -184,17 +217,15 @@ export function ProjectFormModal({ project, onClose, onSaved, onDeleted }: Proje
         </div>
         <div className="modal-footer">
           {project && onDeleted && (
-            <button type="button" className="btn btn-danger-ghost" onClick={remove} disabled={busy}>
+            <Button className="btn btn-danger-ghost" onClick={() => void remove()} disabled={busy}>
               Delete project
-            </button>
+            </Button>
           )}
           <div className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <DialogClose className="btn">Cancel</DialogClose>
+          <Button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? 'Saving…' : project ? 'Save changes' : 'Create project'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

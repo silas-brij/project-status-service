@@ -169,40 +169,45 @@ export function ProjectSkeleton() {
   const tab = match?.params['*'] ?? ''
 
   return (
-    <div className="stack-lg" style={NEUTRAL}>
-      <div className="project-header">
-        <Link to="/" className="back-link">
-          ← All projects
-        </Link>
-        <div className="page-header">
-          <div className="min-w-0 grow">
-            <div className="title-row">
-              <Skeleton w={14} h={14} round />
-              <h1>
-                <Skeleton w={220} />
-              </h1>
-              <Skeleton w={60} h={22} round />
+    <div style={NEUTRAL}>
+      <ProjectTabs
+        projectId={match?.params.projectId ?? ''}
+        className="stack-lg"
+        header={
+          <>
+            <Link to="/" className="back-link">
+              ← All projects
+            </Link>
+            <div className="page-header">
+              <div className="min-w-0 grow">
+                <div className="title-row">
+                  <Skeleton w={14} h={14} round />
+                  <h1>
+                    <Skeleton w={220} />
+                  </h1>
+                  <Skeleton w={60} h={22} round />
+                </div>
+                <p>
+                  <Skeleton w={180} />
+                </p>
+              </div>
+              <Skeleton w={112} h={36} />
             </div>
-            <p>
-              <Skeleton w={180} />
-            </p>
-          </div>
-          <Skeleton w={112} h={36} />
-        </div>
-        <ProjectTabs projectId={match?.params.projectId ?? ''} />
-      </div>
-
-      {tab === 'standups' ? (
-        <StandupsSkeleton view={new URLSearchParams(search).get('view') === 'month' ? 'month' : 'day'} />
-      ) : tab === 'meetings' ? (
-        <MeetingsSkeleton />
-      ) : tab === 'sprints' ? (
-        <SprintsSkeleton />
-      ) : tab === 'payments' ? (
-        <PaymentsSkeleton />
-      ) : (
-        <OverviewSkeleton />
-      )}
+          </>
+        }
+      >
+        {tab === 'standups' ? (
+          <StandupsSkeleton view={new URLSearchParams(search).get('view') === 'month' ? 'month' : 'day'} />
+        ) : tab === 'meetings' ? (
+          <MeetingsSkeleton />
+        ) : tab === 'sprints' ? (
+          <SprintsSkeleton />
+        ) : tab === 'payments' ? (
+          <PaymentsSkeleton />
+        ) : (
+          <OverviewSkeleton />
+        )}
+      </ProjectTabs>
     </div>
   )
 }

@@ -1,14 +1,21 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { endOfMonth, format, isSameMonth, parseISO, startOfMonth } from 'date-fns'
+import { Button } from '@ui-sdk/react/button'
+import { FileInput, FileInputTrigger } from '@ui-sdk/react/file-input'
+import { Listbox, ListboxItem } from '@ui-sdk/react/listbox'
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import { useShortcutHint } from '@ui-sdk/react/shortcuts'
 import { Calendar } from '../../components/Calendar'
+import { confirmAction } from '../../components/Confirm'
 import { ErrorBox } from '../../components/Feedback'
 import { FullView } from '../../components/FullView'
+import { Hint } from '../../components/Hint'
 import { MarkdownEditor } from '../../components/MarkdownEditor'
 import { NotesView } from '../../components/NotesView'
 import { Loading, MarkdownSkeleton, Skeleton } from '../../components/Skeleton'
 import * as api from '../../lib/api'
-import { cx, downloadText, errorMessage, formatDate, isISODate, plural, slugify, toISODate, todayISO } from '../../lib/format'
+import { downloadText, errorMessage, formatDate, isISODate, plural, slugify, toISODate, todayISO } from '../../lib/format'
 import { isBlankNotes, NOTES_FILE_ACCEPT, readNotesFile, toMarkdown, type Notes } from '../../lib/notesFile'
 import { sanitizeHtml } from '../../lib/sanitizeHtml'
 import { sprintForDate } from '../../lib/sprints'
@@ -22,6 +29,14 @@ import { TicketCountField } from './TicketCountField'
 
 type View = 'day' | 'month'
 
+const discardChanges = () =>
+  confirmAction({
+    title: 'Discard your stand-up changes?',
+    description: "Your changes to this stand-up haven't been saved.",
+    confirmLabel: 'Discard changes',
+    cancelLabel: 'Keep editing',
+    danger: true,
+  })
 
 export function StandupsTab() {
   const { project } = useProject()
@@ -43,21 +58,20 @@ export function StandupsTab() {
   const dirty = useRef(false)
   const [version, setVersion] = useState(0)
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
-  const importInput = useRef<HTMLInputElement>(null)
 
   const allDates = dates.data ?? []
   const prevDate = allDates.findLast((d) => d.date < selected)?.date
   const nextDate = allDates.find((d) => d.date > selected)?.date
   const monthDates = allDates.filter((d) => isSameMonth(parseISO(d.date), month))
 
-  function confirmDiscard() {
-    if (dirty.current && !window.confirm('You have unsaved stand-up changes. Discard them?')) return false
+  async function confirmDiscard() {
+    if (dirty.current && !(await discardChanges())) return false
     dirty.current = false
     return true
   }
 
-  function go(next: { date?: string; view?: View }) {
-    if (!confirmDiscard()) return
+  async function go(next: { date?: string; view?: View }) {
+    if (!(await confirmDiscard())) return
     setParams((prev) => {
       const p = new URLSearchParams(prev)
       if (next.date) p.set('date', next.date)
@@ -80,10 +94,8 @@ export function StandupsTab() {
     )
   }
 
-  async function onImport(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? [])
-    e.target.value = ''
-    if (files.length === 0 || !confirmDiscard()) return
+  async function onImport(files: File[]) {
+    if (files.length === 0 || !(await confirmDiscard())) return
 
     const byDate = new Map<string, Notes>()
     const noDate: string[] = []
@@ -112,7 +124,15 @@ export function StandupsTab() {
       return
     }
     const replacing = [...byDate.keys()].filter((d) => dateSet.has(d)).length
-    if (replacing && !window.confirm(`${plural(replacing, 'day')} already ${replacing === 1 ? 'has' : 'have'} a stand-up. Replace with the imported file?`)) {
+    if (
+      replacing &&
+      !(await confirmAction({
+        title: `${plural(replacing, 'day')} already ${replacing === 1 ? 'has' : 'have'} a stand-up`,
+        description: 'Replace them with the imported files?',
+        confirmLabel: 'Replace stand-ups',
+        danger: true,
+      }))
+    ) {
       return
     }
     try {
@@ -127,51 +147,52 @@ export function StandupsTab() {
         tone: 'success',
         text: `Imported ${plural(imported.length, 'stand-up')}.${skipped}`,
       })
-      if (imported.length === 1) go({ date: imported[0], view: 'day' })
+      if (imported.length === 1) await go({ date: imported[0], view: 'day' })
     } catch (err) {
       setNotice({ tone: 'error', text: errorMessage(err) })
     }
   }
 
+  const selectedInList = view === 'day' && monthDates.some((d) => d.date === selected)
+
   return (
     <div className="stack">
       <div className="toolbar">
-        <div className="segmented" role="tablist" aria-label="View">
-          <button type="button" className={cx(view === 'day' && 'active')} onClick={() => go({ view: 'day' })}>
-            Day
-          </button>
-          <button type="button" className={cx(view === 'month' && 'active')} onClick={() => go({ view: 'month' })}>
-            Month
-          </button>
-        </div>
-        <button
-          type="button"
+        <SegmentedControl
+          className="segmented"
+          aria-label="View"
+          value={view}
+          onValueChange={(next, details) => {
+            details.cancel()
+            if (next) void go({ view: next as View })
+          }}
+        >
+          <SegmentedControlItem value="day">Day</SegmentedControlItem>
+          <SegmentedControlItem value="month">Month</SegmentedControlItem>
+        </SegmentedControl>
+        <Button
           className="btn btn-sm"
           onClick={() => {
             setMonth(startOfMonth(new Date()))
-            go({ date: todayISO() })
+            void go({ date: todayISO() })
           }}
         >
           Today
-        </button>
+        </Button>
         <div className="spacer" />
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => importInput.current?.click()}
-          title="Markdown or HTML files named like 2026-10-13.md or 2026-10-13.html are placed on that date"
-        >
-          Import .md / .html
-        </button>
-        <input ref={importInput} type="file" accept={NOTES_FILE_ACCEPT} multiple hidden onChange={onImport} />
+        <FileInput multiple accept={NOTES_FILE_ACCEPT} value={[]} onValueChange={(files) => void onImport(files)}>
+          <Hint text="Markdown or HTML files named like 2026-10-13.md or 2026-10-13.html are placed on that date">
+            <FileInputTrigger className="btn btn-sm">Import .md / .html</FileInputTrigger>
+          </Hint>
+        </FileInput>
       </div>
 
       {notice && (
-        <div className={`alert alert-${notice.tone}`}>
+        <div className={`alert alert-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
           <span className="grow">{notice.text}</span>
-          <button type="button" className="icon-btn" onClick={() => setNotice(null)} aria-label="Dismiss">
+          <Button className="icon-btn" onClick={() => setNotice(null)} aria-label="Dismiss">
             ×
-          </button>
+          </Button>
         </div>
       )}
       {dates.error && <ErrorBox>{dates.error}</ErrorBox>}
@@ -183,7 +204,7 @@ export function StandupsTab() {
               month={month}
               onMonthChange={setMonth}
               selected={selected}
-              onSelect={(date) => go({ date, view: 'day' })}
+              onSelect={(date) => void go({ date, view: 'day' })}
               marked={dateSet}
               ranges={ranges}
             />
@@ -197,20 +218,23 @@ export function StandupsTab() {
             ) : monthDates.length === 0 ? (
               <p className="muted small">Nothing this month.</p>
             ) : (
-              <ul className="date-list">
+              <Listbox
+                className="date-list"
+                aria-label={`Stand-ups in ${format(month, 'MMMM')}`}
+                activation="manual"
+                value={selectedInList ? selected : null}
+                onValueChange={(date, details) => {
+                  details.cancel()
+                  if (typeof date === 'string') void go({ date, view: 'day' })
+                }}
+              >
                 {monthDates.map((d) => (
-                  <li key={d.id}>
-                    <button
-                      type="button"
-                      className={cx('date-list-item', d.date === selected && view === 'day' && 'active')}
-                      onClick={() => go({ date: d.date, view: 'day' })}
-                    >
-                      <span>{formatDate(d.date, 'EEE, MMM d')}</span>
-                      <span className="muted small truncate">{sprintForDate(sprints.data ?? [], d.date)?.name}</span>
-                    </button>
-                  </li>
+                  <ListboxItem key={d.id} value={d.date} label={formatDate(d.date, 'EEE, MMM d')} className="date-list-item">
+                    <span>{formatDate(d.date, 'EEE, MMM d')}</span>
+                    <span className="muted small truncate">{sprintForDate(sprints.data ?? [], d.date)?.name}</span>
+                  </ListboxItem>
                 ))}
-              </ul>
+              </Listbox>
             )}
           </div>
         </aside>
@@ -224,14 +248,14 @@ export function StandupsTab() {
               sprint={sprintForDate(sprints.data ?? [], selected)}
               prevDate={prevDate}
               nextDate={nextDate}
-              onNavigate={(date) => go({ date })}
+              onNavigate={(date) => void go({ date })}
               onChanged={dates.reload}
               dirty={dirty}
               full={full}
               onToggleFull={setFull}
             />
           ) : (
-            <StandupMonth key={version} project={project} month={month} onOpen={(date) => go({ date, view: 'day' })} />
+            <StandupMonth key={version} project={project} month={month} onOpen={(date) => void go({ date, view: 'day' })} />
           )}
         </section>
       </div>
@@ -262,7 +286,7 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
   const [baseline, setBaseline] = useState<Notes>({ content: '', format: 'markdown' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
+  const saveHint = useShortcutHint('mod+enter')
 
   dirty.current = draft !== null && (draft !== baseline.content || draftFormat !== baseline.format)
 
@@ -297,8 +321,8 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
     }
   }
 
-  function cancel() {
-    if (dirty.current && !window.confirm('Discard your changes?')) return
+  async function cancel() {
+    if (dirty.current && !(await discardChanges())) return
     setDraft(null)
     setError(null)
   }
@@ -321,7 +345,14 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
   }
 
   async function remove() {
-    if (!entry.data || !window.confirm(`Delete the stand-up for ${formatDate(date)}?`)) return
+    if (!entry.data) return
+    const ok = await confirmAction({
+      title: 'Delete this stand-up?',
+      description: `The stand-up for ${formatDate(date)} is deleted. This cannot be undone.`,
+      confirmLabel: 'Delete forever',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await api.deleteStandup(entry.data.id)
       entry.mutate(null)
@@ -331,9 +362,7 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
     }
   }
 
-  async function loadFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
+  async function loadFile(file: File | undefined) {
     if (!file) return
     try {
       edit(await readNotesFile(file), { content: '', format: 'markdown' })
@@ -389,15 +418,21 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
           {sprintChip}
         </div>
         <div className="btn-group">
-          <button type="button" className="btn btn-sm" disabled={!prevDate} onClick={() => prevDate && onNavigate(prevDate)} title="Previous stand-up">
-            ‹ Prev
-          </button>
-          <button type="button" className="btn btn-sm" disabled={!nextDate} onClick={() => nextDate && onNavigate(nextDate)} title="Next stand-up">
-            Next ›
-          </button>
-          <button type="button" className="btn btn-sm" onClick={() => onToggleFull(true)} title="Read or write in a full-window view">
-            Full view
-          </button>
+          <Hint text="Previous stand-up">
+            <Button className="btn btn-sm" disabled={!prevDate} focusableWhenDisabled onClick={() => prevDate && onNavigate(prevDate)}>
+              ‹ Prev
+            </Button>
+          </Hint>
+          <Hint text="Next stand-up">
+            <Button className="btn btn-sm" disabled={!nextDate} focusableWhenDisabled onClick={() => nextDate && onNavigate(nextDate)}>
+              Next ›
+            </Button>
+          </Hint>
+          <Hint text="Read or write in a full-window view">
+            <Button className="btn btn-sm" onClick={() => onToggleFull(true)}>
+              Full view
+            </Button>
+          </Hint>
         </div>
       </header>
       {body()}
@@ -430,14 +465,14 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
               onSubmitShortcut={save}
             />
             <div className="form-actions">
-              <span className="muted small hide-sm">Ctrl + Enter to save</span>
+              <span className="muted small hide-sm">{saveHint.text} to save</span>
               <div className="spacer" />
-              <button type="button" className="btn" onClick={cancel} disabled={busy}>
+              <Button className="btn" onClick={() => void cancel()} disabled={busy}>
                 Cancel
-              </button>
-              <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
+              </Button>
+              <Button className="btn btn-primary" onClick={save} disabled={busy} aria-keyshortcuts={saveHint.ariaKeyshortcuts}>
                 {busy ? 'Saving…' : 'Save stand-up'}
-              </button>
+              </Button>
             </div>
           </div>
         ) : entry.data ? (
@@ -446,28 +481,27 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
             <footer className="standup-day-footer">
               <span className="muted small">Last edited {format(parseISO(entry.data.updated_at), 'MMM d, HH:mm')}</span>
               <div className="spacer" />
-              <button type="button" className="btn btn-sm btn-danger-ghost" onClick={remove}>
+              <Button className="btn btn-sm btn-danger-ghost" aria-label={`Delete ${formatDate(date, 'MMM d')} stand-up`} onClick={() => void remove()}>
                 Delete
-              </button>
+              </Button>
               <DownloadNotes name={`${slugify(project.name)}-${date}`} content={entry.data.content} format={entry.data.content_format} />
-              <button type="button" className="btn btn-sm btn-primary" onClick={startEditing}>
+              <Button className="btn btn-sm btn-primary" aria-label="Edit stand-up" onClick={startEditing}>
                 Edit
-              </button>
+              </Button>
             </footer>
           </>
         ) : (
           <div className="empty-day">
             <p className="muted">No stand-up for this day yet.</p>
             <div className="btn-row">
-              <button type="button" className="btn btn-primary" onClick={startEditing}>
+              <Button className="btn btn-primary" onClick={startEditing}>
                 Write stand-up
-              </button>
-              <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
-                Load .md or .html file
-              </button>
+              </Button>
+              <FileInput accept={NOTES_FILE_ACCEPT} value={[]} onValueChange={(files) => void loadFile(files[0])}>
+                <FileInputTrigger className="btn">Load .md or .html file</FileInputTrigger>
+              </FileInput>
             </div>
             {prevDate && <p className="muted small">"Today" from your previous stand-up is carried over into "Yesterday".</p>}
-            <input ref={fileInput} type="file" accept={NOTES_FILE_ACCEPT} hidden onChange={loadFile} />
           </div>
         )}
       </>
@@ -479,9 +513,9 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
 function DownloadNotes({ name, content, format }: { name: string; content: string; format: NotesFormat }) {
   const ext = format === 'html' ? 'html' : 'md'
   return (
-    <button type="button" className="btn btn-sm" onClick={() => downloadText(`${name}.${ext}`, content, format)}>
+    <Button className="btn btn-sm" onClick={() => downloadText(`${name}.${ext}`, content, format)}>
       Download .{ext}
-    </button>
+    </Button>
   )
 }
 
@@ -508,9 +542,9 @@ function StandupMonth({ project, month, onOpen }: { project: Project; month: Dat
         <h2 className="toolbar-title">{format(month, 'MMMM yyyy')}</h2>
         <span className="muted">{list.loading ? <Skeleton w={80} /> : plural(entries.length, 'stand-up')}</span>
         <div className="spacer" />
-        <button type="button" className="btn btn-sm" disabled={list.loading || entries.length === 0} onClick={downloadMonth}>
+        <Button className="btn btn-sm" disabled={list.loading || entries.length === 0} onClick={downloadMonth}>
           Download month .md
-        </button>
+        </Button>
       </div>
       {list.loading ? (
         <Loading className="stack">
@@ -525,9 +559,9 @@ function StandupMonth({ project, month, onOpen }: { project: Project; month: Dat
       ) : (
         entries.map((s) => (
           <article key={s.id} className="card standup-entry">
-            <button type="button" className="standup-entry-date" onClick={() => onOpen(s.date)}>
+            <Button className="standup-entry-date" onClick={() => onOpen(s.date)}>
               {formatDate(s.date, 'EEEE, MMMM d')}
-            </button>
+            </Button>
             <NotesView content={s.content} format={s.content_format} />
           </article>
         ))

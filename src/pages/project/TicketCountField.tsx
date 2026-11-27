@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { NumberInput, NumberInputControl, NumberInputGroup } from '@ui-sdk/react/number-input'
 import { Skeleton } from '../../components/Skeleton'
 import * as api from '../../lib/api'
 import { errorMessage } from '../../lib/format'
@@ -10,19 +12,20 @@ import { useAsync } from '../../lib/useAsync'
  */
 export function TicketCountField({ projectId, date }: { projectId: string; date: string }) {
   const stored = useAsync(() => api.getTicketCount(projectId, date), [projectId, date])
-  /** `null` = showing the stored number. */
-  const [text, setText] = useState<string | null>(null)
+  /** `undefined` = showing the stored number. */
+  const [draft, setDraft] = useState<number | null | undefined>(undefined)
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [error, setError] = useState<string | null>(null)
+  const saving = useRef<number | null | undefined>(undefined)
 
   if (stored.error) return <div className="small text-red">Couldn't load the ticket count: {stored.error}</div>
 
   const current = stored.data?.completed ?? null
 
-  async function commit() {
-    if (text === null) return
-    const next = text === '' ? null : Number(text)
-    if (next === current) return setText(null)
+  async function commit(next: number | null) {
+    if (next === current) return setDraft(undefined)
+    if (saving.current === next) return
+    saving.current = next
 
     setState('saving')
     setError(null)
@@ -34,38 +37,43 @@ export function TicketCountField({ projectId, date }: { projectId: string; date:
         stored.mutate(null)
       }
       // Something typed while saving stays in the field.
-      setText((typed) => (typed === text ? null : typed))
+      setDraft((typed) => (typed === next ? undefined : typed))
       setState('saved')
     } catch (err) {
       setError(errorMessage(err))
       setState('idle')
+    } finally {
+      saving.current = undefined
     }
   }
 
   return (
     <div className="ticket-count">
-      <label className="ticket-count-label">
-        <span className="field-label">Tickets completed</span>
+      <Field className="ticket-count-label">
+        <FieldLabel className="field-label">Tickets completed</FieldLabel>
         {stored.loading ? (
           <Skeleton w={72} h={32} />
         ) : (
-          <input
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={5}
-            placeholder="—"
-            value={text ?? current ?? ''}
-            onChange={(e) => {
-              setText(e.target.value.replace(/\D/g, ''))
+          <NumberInput
+            value={draft !== undefined ? draft : current}
+            min={0}
+            max={99999}
+            step={1}
+            format={{ useGrouping: false, maximumFractionDigits: 0 }}
+            onValueChange={(next, details) => {
+              setDraft(next)
               setState('idle')
+              // An agent's change has no blur or Enter to commit it.
+              if (details.source === 'agent') void commit(next)
             }}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-            }}
-          />
+            onValueCommit={(next) => void commit(next)}
+          >
+            <NumberInputGroup className="ticket-count-group">
+              <NumberInputControl placeholder="—" />
+            </NumberInputGroup>
+          </NumberInput>
         )}
-      </label>
+      </Field>
       <span role="status" className={error ? 'small text-red' : state === 'saved' ? 'small text-green' : 'small muted'}>
         {error ?? (state === 'saving' ? 'Saving…' : state === 'saved' ? '✓ Saved' : '')}
       </span>

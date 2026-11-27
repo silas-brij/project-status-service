@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, Outlet } from 'react-router'
+import { Button } from '@ui-sdk/react/button'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import { Skeleton } from './Skeleton'
@@ -40,9 +41,9 @@ export function Layout() {
       account={
         <>
           <span className="muted small hide-sm">{session?.user.email}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => supabase.auth.signOut()}>
+          <Button className="btn btn-ghost btn-sm" onClick={() => supabase.auth.signOut()}>
             Sign out
-          </button>
+          </Button>
         </>
       }
     >

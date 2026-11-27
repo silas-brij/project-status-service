@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { Link, Outlet, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Button } from '@ui-sdk/react/button'
 import { ProjectStatusBadge } from '../../components/Badges'
 import { ErrorBox } from '../../components/Feedback'
 import * as api from '../../lib/api'
@@ -35,32 +36,37 @@ export function ProjectLayout() {
   }
 
   return (
-    <div className="stack-lg" style={{ '--project-color': project.color } as CSSProperties}>
-      <div className="project-header">
-        <Link to="/" className="back-link">
-          ← All projects
-        </Link>
-        <div className="page-header">
-          <div className="min-w-0">
-            <div className="title-row">
-              <span className="color-dot color-dot-lg" />
-              <h1 className="truncate">{project.name}</h1>
-              <ProjectStatusBadge status={project.status} />
+    <div style={{ '--project-color': project.color } as CSSProperties}>
+      <ProjectTabs
+        projectId={project.id}
+        className="stack-lg"
+        header={
+          <>
+            <Link to="/" className="back-link">
+              ← All projects
+            </Link>
+            <div className="page-header">
+              <div className="min-w-0">
+                <div className="title-row">
+                  <span className="color-dot color-dot-lg" />
+                  <h1 className="truncate">{project.name}</h1>
+                  <ProjectStatusBadge status={project.status} />
+                </div>
+                <p className="muted">
+                  {[project.client, project.start_date && project.end_date ? formatRange(project.start_date, project.end_date) : null]
+                    .filter(Boolean)
+                    .join(' · ') || 'No client'}
+                </p>
+              </div>
+              <Button className="btn" onClick={() => setEditing(true)}>
+                Edit project
+              </Button>
             </div>
-            <p className="muted">
-              {[project.client, project.start_date && project.end_date ? formatRange(project.start_date, project.end_date) : null]
-                .filter(Boolean)
-                .join(' · ') || 'No client'}
-            </p>
-          </div>
-          <button type="button" className="btn" onClick={() => setEditing(true)}>
-            Edit project
-          </button>
-        </div>
-        <ProjectTabs projectId={project.id} />
-      </div>
-
-      <Outlet context={{ project } satisfies ProjectContext} />
+          </>
+        }
+      >
+        <Outlet context={{ project } satisfies ProjectContext} />
+      </ProjectTabs>
 
       {editing && (
         <ProjectFormModal

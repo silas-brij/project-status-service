@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth/AuthProvider'
 import { LoginPage } from './auth/LoginPage'
 import { RequireAuth } from './auth/RequireAuth'
+import { ConfirmHost } from './components/Confirm'
 import { Layout, LayoutSkeleton } from './components/Layout'
 import { SetupNotice } from './components/SetupNotice'
 import { isSupabaseConfigured } from './lib/supabase'
@@ -19,6 +20,7 @@ export function App() {
 
   return (
     <AuthProvider>
+      <ConfirmHost />
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

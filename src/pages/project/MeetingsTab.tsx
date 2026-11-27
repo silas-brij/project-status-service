@@ -1,16 +1,29 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { format, isSameMonth, parseISO, startOfMonth } from 'date-fns'
+import { Autocomplete, AutocompleteContent, AutocompleteEmpty, AutocompleteInput, AutocompleteItem, AutocompleteList } from '@ui-sdk/react/autocomplete'
+import { Button } from '@ui-sdk/react/button'
+import { DialogClose } from '@ui-sdk/react/dialog'
+import { FieldLegend, FieldSet } from '@ui-sdk/react/field'
+import { FileInput, FileInputTrigger } from '@ui-sdk/react/file-input'
+import { Input } from '@ui-sdk/react/input'
+import { Listbox, ListboxItem } from '@ui-sdk/react/listbox'
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import { useShortcutHint } from '@ui-sdk/react/shortcuts'
+import { TimeInput } from '@ui-sdk/react/time-input'
 import { Calendar } from '../../components/Calendar'
+import { confirmAction } from '../../components/Confirm'
+import { DateField } from '../../components/DateField'
 import { ErrorBox } from '../../components/Feedback'
 import { Field } from '../../components/Field'
 import { FullView } from '../../components/FullView'
+import { Hint } from '../../components/Hint'
 import { MarkdownEditor } from '../../components/MarkdownEditor'
 import { NotesView } from '../../components/NotesView'
 import { Modal } from '../../components/Modal'
 import { Loading, MarkdownSkeleton, Skeleton } from '../../components/Skeleton'
 import * as api from '../../lib/api'
-import { cx, errorMessage, formatDate, isISODate, plural, todayISO } from '../../lib/format'
+import { errorMessage, formatDate, isISODate, plural, todayISO } from '../../lib/format'
 import {
   MEETING_SUGGESTIONS,
   MEETING_TEMPLATE,
@@ -112,7 +125,13 @@ export function MeetingsTab() {
   }
 
   async function remove(m: Meeting) {
-    if (!window.confirm(`Delete "${m.title}"?`)) return
+    const ok = await confirmAction({
+      title: 'Delete this meeting?',
+      description: `"${m.title}" and its notes are deleted. This cannot be undone.`,
+      confirmLabel: 'Delete forever',
+      danger: true,
+    })
+    if (!ok) return
     setError(null)
     try {
       await api.deleteMeeting(m.id)
@@ -126,8 +145,7 @@ export function MeetingsTab() {
   return (
     <div className="stack">
       <div className="toolbar">
-        <button
-          type="button"
+        <Button
           className="btn btn-sm"
           onClick={() => {
             setMonth(startOfMonth(new Date()))
@@ -135,11 +153,11 @@ export function MeetingsTab() {
           }}
         >
           Today
-        </button>
+        </Button>
         <div className="spacer" />
-        <button type="button" className="btn btn-primary" onClick={() => setEditing({ date: selected })}>
+        <Button className="btn btn-primary" onClick={() => setEditing({ date: selected })}>
           + New meeting
-        </button>
+        </Button>
       </div>
 
       {(error || meetings.error) && <ErrorBox>{error ?? meetings.error}</ErrorBox>}
@@ -166,24 +184,27 @@ export function MeetingsTab() {
             ) : monthMeetings.length === 0 ? (
               <p className="muted small">Nothing this month.</p>
             ) : (
-              <ul className="date-list">
+              <Listbox
+                className="date-list"
+                aria-label={`Meetings in ${format(month, 'MMMM')}`}
+                activation="manual"
+                value={current && monthMeetings.some((m) => m.id === current.id) ? current.id : null}
+                onValueChange={(id, details) => {
+                  details.cancel()
+                  const meeting = monthMeetings.find((m) => m.id === id)
+                  if (meeting) select(meeting)
+                }}
+              >
                 {monthMeetings.map((m) => (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      className={cx('date-list-item', m.id === current?.id && 'active')}
-                      aria-current={m.id === current?.id || undefined}
-                      onClick={() => select(m)}
-                    >
-                      <span className="truncate">{m.title}</span>
-                      <span className="muted small nowrap">
-                        {formatDate(m.date, 'EEE d')}
-                        {m.start_time && ` · ${formatTime(m.start_time)}`}
-                      </span>
-                    </button>
-                  </li>
+                  <ListboxItem key={m.id} value={m.id} label={m.title} className="date-list-item">
+                    <span className="truncate">{m.title}</span>
+                    <span className="muted small nowrap">
+                      {formatDate(m.date, 'EEE d')}
+                      {m.start_time && ` · ${formatTime(m.start_time)}`}
+                    </span>
+                  </ListboxItem>
                 ))}
-              </ul>
+              </Listbox>
             )}
           </div>
         </aside>
@@ -199,30 +220,37 @@ export function MeetingsTab() {
               {sprint && <span className="chip">{sprint.name}</span>}
             </div>
             <div className="btn-group">
-              <button type="button" className="btn btn-sm" disabled={!prev} onClick={() => prev && select(prev)} title="Previous meeting">
-                ‹ Prev
-              </button>
-              <button type="button" className="btn btn-sm" disabled={!next} onClick={() => next && select(next)} title="Next meeting">
-                Next ›
-              </button>
+              <Hint text="Previous meeting">
+                <Button className="btn btn-sm" disabled={!prev} focusableWhenDisabled onClick={() => prev && select(prev)}>
+                  ‹ Prev
+                </Button>
+              </Hint>
+              <Hint text="Next meeting">
+                <Button className="btn btn-sm" disabled={!next} focusableWhenDisabled onClick={() => next && select(next)}>
+                  Next ›
+                </Button>
+              </Hint>
             </div>
           </header>
 
           {dayMeetings.length > 1 && (
-            <div className="segmented day-meetings" role="group" aria-label={`${dayMeetings.length} meetings on this day`}>
+            <SegmentedControl
+              className="segmented day-meetings"
+              aria-label={`${dayMeetings.length} meetings on this day`}
+              value={current?.id ?? null}
+              onValueChange={(id, details) => {
+                details.cancel()
+                const meeting = dayMeetings.find((m) => m.id === id)
+                if (meeting) select(meeting)
+              }}
+            >
               {dayMeetings.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={cx(m.id === current?.id && 'active')}
-                  aria-current={m.id === current?.id || undefined}
-                  onClick={() => select(m)}
-                >
+                <SegmentedControlItem key={m.id} value={m.id}>
                   {m.start_time && <span className="day-meeting-time">{formatTime(m.start_time)} </span>}
                   <span className="truncate">{m.title}</span>
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           )}
 
           {!day.data ? (
@@ -236,9 +264,9 @@ export function MeetingsTab() {
           ) : !shown ? (
             <div className="card empty-day">
               <p className="muted">No meetings on this day.</p>
-              <button type="button" className="btn btn-primary" onClick={() => setEditing({ date: selected })}>
+              <Button className="btn btn-primary" onClick={() => setEditing({ date: selected })}>
                 Schedule a meeting
-              </button>
+              </Button>
             </div>
           ) : (
             <MeetingCard
@@ -247,7 +275,7 @@ export function MeetingsTab() {
               project={project}
               onFullView={() => openFull(shown)}
               onEdit={() => setEditing({ meeting: shown })}
-              onDelete={() => remove(shown)}
+              onDelete={() => void remove(shown)}
             />
           )}
         </section>
@@ -332,24 +360,26 @@ function MeetingCard({ meeting: m, project, onFullView, onEdit, onDelete }: Meet
             {m.location && <Location location={m.location} />}
           </div>
         </div>
-        <button type="button" className="btn btn-sm" onClick={onFullView} title="Read in a full-window view">
-          Full view
-        </button>
+        <Hint text="Read in a full-window view">
+          <Button className="btn btn-sm" onClick={onFullView}>
+            Full view
+          </Button>
+        </Hint>
       </header>
       <Attendees names={m.attendees} />
       {notesOf(m)}
       <footer className="standup-day-footer">
         <span className="muted small">Last edited {format(parseISO(m.updated_at), 'MMM d, HH:mm')}</span>
         <div className="spacer" />
-        <button type="button" className="btn btn-sm btn-danger-ghost" onClick={onDelete}>
+        <Button className="btn btn-sm btn-danger-ghost" aria-label={`Delete ${m.title}`} onClick={onDelete}>
           Delete
-        </button>
-        <button type="button" className="btn btn-sm" onClick={() => downloadMeeting(m, project.name)}>
+        </Button>
+        <Button className="btn btn-sm" onClick={() => downloadMeeting(m, project.name)}>
           Download .{meetingDownloadExt(m)}
-        </button>
-        <button type="button" className="btn btn-sm btn-primary" onClick={onEdit}>
+        </Button>
+        <Button className="btn btn-sm btn-primary" aria-label={`Edit ${m.title}`} onClick={onEdit}>
           Edit
-        </button>
+        </Button>
       </footer>
     </article>
   )
@@ -388,12 +418,12 @@ function MeetingFullView({ project, meeting: m, loading, prev, next, onOpen, onC
       actions={
         m && (
           <>
-            <button type="button" className="btn btn-sm" onClick={() => downloadMeeting(m, project.name)}>
+            <Button className="btn btn-sm" onClick={() => downloadMeeting(m, project.name)}>
               Download .{meetingDownloadExt(m)}
-            </button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => onEdit(m)}>
+            </Button>
+            <Button className="btn btn-sm btn-primary" onClick={() => onEdit(m)}>
               Edit
-            </button>
+            </Button>
           </>
         )
       }
@@ -431,9 +461,9 @@ function MeetingFullView({ project, meeting: m, loading, prev, next, onOpen, onC
       ) : (
         <div className="fullview-doc empty-day">
           <p className="muted">This meeting doesn't exist anymore.</p>
-          <button type="button" className="btn" onClick={onClose}>
+          <Button className="btn" onClick={onClose}>
             Back to meetings
-          </button>
+          </Button>
         </div>
       )}
     </FullView>
@@ -477,19 +507,12 @@ function MeetingFormModal({ projectId, meeting, date, onClose, onSaved }: Meetin
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
+  const saveHint = useShortcutHint('mod+enter')
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
 
-  function close() {
-    const dirty = JSON.stringify(form) !== JSON.stringify(initial)
-    if (dirty && !window.confirm('Discard your changes to this meeting?')) return
-    onClose()
-  }
-
-  async function loadFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
+  async function loadFile(file: File | undefined) {
     if (!file) return
     try {
       const notes = await readNotesFile(file)
@@ -533,50 +556,54 @@ function MeetingFormModal({ projectId, meeting, date, onClose, onSaved }: Meetin
   }
 
   return (
-    <Modal title={meeting ? 'Edit meeting' : 'New meeting'} onClose={close} wide>
+    <Modal title={meeting ? 'Edit meeting' : 'New meeting'} onClose={onClose} dirty={dirty} wide>
       <form ref={formRef} onSubmit={submit}>
         <div className="modal-body">
           {error && <ErrorBox>{error}</ErrorBox>}
           <div className="form-grid">
             <Field label="Title" className="span-2">
-              <input
-                required
-                autoFocus
-                list="meeting-suggestions"
-                value={form.title}
-                onChange={(e) => set('title', e.target.value)}
-                placeholder="e.g. Sprint planning, Client demo"
-              />
-              <datalist id="meeting-suggestions">
-                {MEETING_SUGGESTIONS.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
+              <Autocomplete required value={form.title} onValueChange={(v) => set('title', v)}>
+                <AutocompleteInput data-autofocus placeholder="e.g. Sprint planning, Client demo" />
+                <AutocompleteContent className="popup" sideOffset={4}>
+                  <AutocompleteEmpty className="popup-empty">Any title works.</AutocompleteEmpty>
+                  <AutocompleteList>
+                    {MEETING_SUGGESTIONS.map((s) => (
+                      <AutocompleteItem key={s} value={s} className="popup-item">
+                        {s}
+                      </AutocompleteItem>
+                    ))}
+                  </AutocompleteList>
+                </AutocompleteContent>
+              </Autocomplete>
             </Field>
             <Field label="Date">
-              <input type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} />
+              <DateField required value={form.date} onChange={(v) => set('date', v)} />
             </Field>
-            <div className="field">
-              <span className="field-label">Time (optional)</span>
+            <FieldSet className="field">
+              <FieldLegend className="field-label">Time (optional)</FieldLegend>
               <div className="time-range">
-                <input type="time" aria-label="Start time" value={form.start_time} onChange={(e) => set('start_time', e.target.value)} />
+                <TimeInput
+                  className="time-input"
+                  aria-label="Start time"
+                  value={form.start_time || null}
+                  onValueChange={(v) => set('start_time', v ?? '')}
+                />
                 <span className="muted">–</span>
-                <input type="time" aria-label="End time" value={form.end_time} onChange={(e) => set('end_time', e.target.value)} />
+                <TimeInput className="time-input" aria-label="End time" value={form.end_time || null} onValueChange={(v) => set('end_time', v ?? '')} />
               </div>
-            </div>
+            </FieldSet>
             <Field label="Location or link">
-              <input value={form.location} onChange={(e) => set('location', e.target.value)} placeholder="Room 3, or https://meet.google.com/…" />
+              <Input value={form.location} onValueChange={(v) => set('location', v)} placeholder="Room 3, or https://meet.google.com/…" />
             </Field>
             <Field label="Attendees" hint="Separate names with commas.">
-              <input value={form.attendees} onChange={(e) => set('attendees', e.target.value)} placeholder="Ana, Ben, Client team" />
+              <Input value={form.attendees} onValueChange={(v) => set('attendees', v)} placeholder="Ana, Ben, Client team" />
             </Field>
             <div className="field span-2">
               <div className="field-label-row">
                 <span className="field-label">Notes</span>
-                <button type="button" className="link-btn small" onClick={() => fileInput.current?.click()}>
-                  Load .md or .html file
-                </button>
-                <input ref={fileInput} type="file" accept={NOTES_FILE_ACCEPT} hidden onChange={loadFile} />
+                <FileInput accept={NOTES_FILE_ACCEPT} value={[]} onValueChange={(files) => void loadFile(files[0])}>
+                  <FileInputTrigger className="link-btn small">Load .md or .html file</FileInputTrigger>
+                </FileInput>
               </div>
               <MarkdownEditor
                 label="Meeting notes"
@@ -591,14 +618,12 @@ function MeetingFormModal({ projectId, meeting, date, onClose, onSaved }: Meetin
           </div>
         </div>
         <div className="modal-footer">
-          <span className="muted small hide-sm">Ctrl + Enter to save</span>
+          <span className="muted small hide-sm">{saveHint.text} to save</span>
           <div className="spacer" />
-          <button type="button" className="btn" onClick={close}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <DialogClose className="btn">Cancel</DialogClose>
+          <Button type="submit" className="btn btn-primary" disabled={busy} aria-keyshortcuts={saveHint.ariaKeyshortcuts}>
             {busy ? 'Saving…' : meeting ? 'Save changes' : 'Create meeting'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

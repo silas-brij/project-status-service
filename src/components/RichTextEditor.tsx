@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import { Input } from '@ui-sdk/react/input'
+import { createPopoverController, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Toggle } from '@ui-sdk/react/toggle'
+import { Toolbar as ToolbarRoot, ToolbarButton, ToolbarGroup, ToolbarSeparator } from '@ui-sdk/react/toolbar'
+import { createTooltipController, Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { Extension, type JSONContent } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
@@ -189,8 +195,7 @@ export default function RichTextEditor({ value, onChange, label, placeholder, au
 
   return (
     <div className="rte" style={{ '--rows': rows } as CSSProperties}>
-      <Toolbar editor={editor} onLink={() => setLinking(true)} trailing={trailing} />
-      {linking && <LinkBar editor={editor} onClose={() => setLinking(false)} />}
+      <Toolbar editor={editor} linking={linking} onLinkingChange={setLinking} trailing={trailing} />
       <EditorContent editor={editor} />
     </div>
   )
@@ -350,36 +355,95 @@ const GROUPS: Tool[][] = [
   ],
 ]
 
-function Toolbar({ editor, onLink, trailing }: { editor: Editor; onLink: () => void; trailing?: ReactNode }) {
+const GROUP_LABELS = ['Text style', 'Lists', 'Blocks']
+
+interface ToolbarProps {
+  editor: Editor
+  linking: boolean
+  onLinkingChange: (linking: boolean) => void
+  trailing?: ReactNode
+}
+
+function Toolbar({ editor, linking, onLinkingChange, trailing }: ToolbarProps) {
+  const [tips] = useState(() => createTooltipController<string>())
+  const [linkPopover] = useState(() => createPopoverController())
   // Formatting at the cursor, shown only while writing in the editor.
   const active = useEditorState({
     editor,
     selector: ({ editor: e }) => Object.fromEntries(GROUPS.flat().map((t) => [t.name, e.isFocused && t.isActive(e)])),
   })
+  // Keep the editor's selection while clicking.
+  const keepSelection = (e: { preventDefault: () => void }) => e.preventDefault()
 
   return (
-    <div className="rte-toolbar" role="toolbar" aria-label="Formatting">
-      {GROUPS.map((group, i) => (
-        <div key={i} className="rte-group">
-          {group.map((tool) => (
-            <button
-              key={tool.name}
-              type="button"
-              className="rte-btn"
-              aria-label={tool.label}
-              aria-pressed={active[tool.name]}
-              title={tool.shortcut ? `${tool.label} (${keys(tool.shortcut)})` : tool.label}
-              // Keep the editor's selection while clicking.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => (tool.name === 'link' ? onLink() : tool.run(editor))}
-            >
-              {tool.icon}
-            </button>
-          ))}
-        </div>
-      ))}
-      {trailing}
-    </div>
+    <>
+      <ToolbarRoot className="rte-toolbar" aria-label="Formatting">
+        {GROUPS.map((group, i) => (
+          <Fragment key={GROUP_LABELS[i]}>
+            {i > 0 && <ToolbarSeparator className="rte-sep" />}
+            <ToolbarGroup className="rte-group" aria-label={GROUP_LABELS[i]}>
+              {group.map((tool) => {
+                const tip = tool.shortcut ? `${tool.label} (${keys(tool.shortcut)})` : tool.label
+                if (tool.name === 'link') {
+                  return (
+                    <TooltipTrigger
+                      key={tool.name}
+                      controller={tips}
+                      payload={tip}
+                      render={
+                        <PopoverTrigger
+                          controller={linkPopover}
+                          render={
+                            <ToolbarButton
+                              className="rte-btn"
+                              aria-label={tool.label}
+                              data-active={active[tool.name] || undefined}
+                              onMouseDown={keepSelection}
+                            />
+                          }
+                        />
+                      }
+                    >
+                      {tool.icon}
+                    </TooltipTrigger>
+                  )
+                }
+                return (
+                  <TooltipTrigger
+                    key={tool.name}
+                    controller={tips}
+                    payload={tip}
+                    render={
+                      <Toggle
+                        className="rte-btn"
+                        aria-label={tool.label}
+                        pressed={active[tool.name]}
+                        onPressedChange={() => tool.run(editor)}
+                        onMouseDown={keepSelection}
+                      />
+                    }
+                  >
+                    {tool.icon}
+                  </TooltipTrigger>
+                )
+              })}
+            </ToolbarGroup>
+          </Fragment>
+        ))}
+        {trailing}
+      </ToolbarRoot>
+      <Tooltip controller={tips}>
+        <TooltipContent<string> className="tooltip" sideOffset={6}>
+          {(state) => state.payload}
+        </TooltipContent>
+      </Tooltip>
+      <Popover controller={linkPopover} open={linking} onOpenChange={onLinkingChange}>
+        <PopoverContent className="popup rte-link" side="bottom" align="start" sideOffset={6} finalFocus={() => editor.view.dom}>
+          <PopoverTitle className="sr-only">Link</PopoverTitle>
+          <LinkForm editor={editor} onClose={() => onLinkingChange(false)} />
+        </PopoverContent>
+      </Popover>
+    </>
   )
 }
 
@@ -394,14 +458,9 @@ function toHref(input: string) {
   return `https://${url}`
 }
 
-function LinkBar({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-  const current = (editor.getAttributes('link').href as string | undefined) ?? ''
+function LinkForm({ editor, onClose }: { editor: Editor; onClose: () => void }) {
+  const [current] = useState(() => (editor.getAttributes('link').href as string | undefined) ?? '')
   const [url, setUrl] = useState(current)
-
-  function close() {
-    onClose()
-    editor.commands.focus()
-  }
 
   function apply() {
     const href = toHref(url)
@@ -438,41 +497,31 @@ function LinkBar({ editor, onClose }: { editor: Editor; onClose: () => void }) {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') {
-      // Not the surrounding form's submit.
-      e.preventDefault()
-      apply()
-    } else if (e.key === 'Escape') {
-      // Only the link bar closes, not the dialog around the editor.
-      e.preventDefault()
-      e.stopPropagation()
-      close()
-    }
+    if (e.key !== 'Enter') return
+    // The popover renders inside the surrounding form, so Enter would submit it.
+    e.preventDefault()
+    apply()
   }
 
   return (
-    <div className="rte-link">
-      <input
-        autoFocus
+    <>
+      <Input
         type="text"
         inputMode="url"
         aria-label="Link address"
         placeholder="Paste or type a link"
         value={url}
-        onChange={(e) => setUrl(e.target.value)}
+        onValueChange={setUrl}
         onKeyDown={onKeyDown}
       />
-      <button type="button" className="btn btn-sm btn-primary" onClick={apply}>
-        {current ? 'Update' : 'Add link'}
-      </button>
+      <Button className="btn btn-sm btn-primary" onClick={apply}>
+        {current ? 'Update link' : 'Add link'}
+      </Button>
       {current && (
-        <button type="button" className="btn btn-sm" onClick={remove}>
-          Remove
-        </button>
+        <Button className="btn btn-sm" onClick={remove}>
+          Remove link
+        </Button>
       )}
-      <button type="button" className="icon-btn" aria-label="Cancel" onClick={close}>
-        ×
-      </button>
-    </div>
+    </>
   )
 }

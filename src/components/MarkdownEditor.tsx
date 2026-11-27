@@ -1,5 +1,8 @@
 import { lazy, Suspense, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { cx } from '../lib/format'
+import { Button } from '@ui-sdk/react/button'
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
+import { Textarea } from '@ui-sdk/react/textarea'
+import { ToolbarButton } from '@ui-sdk/react/toolbar'
 import type { NotesFormat } from '../lib/types'
 import { NotesView } from './NotesView'
 import { Loading, Skeleton } from './Skeleton'
@@ -73,10 +76,10 @@ export function MarkdownEditor({
             rows={rows}
             onSubmitShortcut={onSubmitShortcut}
             trailing={
-              <button type="button" className="rte-mode" onClick={() => setMode('markdown')} title="Edit the Markdown source">
+              <ToolbarButton className="rte-mode" onClick={() => setMode('markdown')} aria-description="Edit the Markdown source">
                 <MarkdownMark />
                 Markdown
-              </button>
+              </ToolbarButton>
             }
           />
         </Suspense>
@@ -84,23 +87,24 @@ export function MarkdownEditor({
     )
   }
 
+  // Ctrl/⌘ + Enter goes through the textarea's own submit shortcut.
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!onSubmitShortcut || !(e.ctrlKey || e.metaKey)) return
-    if (e.key === 'Enter' || e.key.toLowerCase() === 's') {
-      e.preventDefault()
-      onSubmitShortcut()
-    }
+    if (!onSubmitShortcut || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
+    e.preventDefault()
+    onSubmitShortcut()
   }
 
   return (
-    <div className="md-editor">
-      <div className="md-editor-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'write'} className={cx(tab === 'write' && 'active')} onClick={() => setTab('write')}>
-          {html ? 'HTML' : 'Write'}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'preview'} className={cx(tab === 'preview' && 'active')} onClick={() => setTab('preview')}>
-          Preview
-        </button>
+    <Tabs className="md-editor" value={tab} onValueChange={(next) => next && setTab(next)}>
+      <div className="md-editor-tabs">
+        <TabsList className="md-editor-tablist" aria-label={`${label} view`}>
+          <TabsTab value="write" className="md-editor-tab">
+            {html ? 'HTML' : 'Write'}
+          </TabsTab>
+          <TabsTab value="preview" className="md-editor-tab">
+            Preview
+          </TabsTab>
+        </TabsList>
         <span className="md-editor-hint">
           {html ? (
             <>
@@ -108,38 +112,40 @@ export function MarkdownEditor({
               {onConvertToMarkdown && (
                 <>
                   {' · '}
-                  <button type="button" className="link-btn" onClick={onConvertToMarkdown}>
+                  <Button className="link-btn" onClick={onConvertToMarkdown}>
                     Convert to Markdown
-                  </button>
+                  </Button>
                 </>
               )}
             </>
           ) : (
-            <button type="button" className="rte-mode" onClick={() => setMode('rich')} title="Back to formatted editing with a toolbar">
+            <Button className="rte-mode" onClick={() => setMode('rich')} aria-description="Back to formatted editing with a toolbar">
               <FormatMark />
               Rich text
-            </button>
+            </Button>
           )}
         </span>
       </div>
-      {tab === 'write' ? (
-        <textarea
+      <TabsPanel value="write">
+        <Textarea
           className="md-editor-input"
           aria-label={label}
           value={value}
           rows={rows}
           placeholder={placeholder}
           autoFocus={autoFocus}
-          onChange={(e) => onChange(e.target.value)}
+          data-autofocus={autoFocus || undefined}
+          onValueChange={onChange}
           onKeyDown={onKeyDown}
+          submitShortcut={onSubmitShortcut ? 'mod+enter' : undefined}
+          onSubmit={onSubmitShortcut ? () => onSubmitShortcut() : undefined}
           spellCheck={!html}
         />
-      ) : (
-        <div className="md-editor-preview">
-          {value.trim() ? <NotesView content={value} format={format} /> : <p className="muted">Nothing to preview.</p>}
-        </div>
-      )}
-    </div>
+      </TabsPanel>
+      <TabsPanel value="preview" className="md-editor-preview">
+        {value.trim() ? <NotesView content={value} format={format} /> : <p className="muted">Nothing to preview.</p>}
+      </TabsPanel>
+    </Tabs>
   )
 }
 
