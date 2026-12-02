@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAgent } from '@ui-sdk/react/agent'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { TICKETS_ENABLED } from '../../lib/tickets'
 import { sprint, standup, TODAY } from '../../test/fixtures'
 import { location, renderTab } from '../../test/renderTab'
 import { StandupsTab } from './StandupsTab'
@@ -51,8 +52,9 @@ beforeEach(() => {
 const open = async () => {
   renderTab('standups', <StandupsTab />, `/projects/p1/standups?date=${TODAY}`)
   await screen.findByText('Planning')
-  return screen.findByRole('textbox', { name: 'Tickets completed' })
 }
+
+const ticketField = () => screen.findByRole('textbox', { name: 'Tickets completed' })
 
 test('an agent can find every control and use them', async () => {
   await open()
@@ -61,12 +63,23 @@ test('an agent can find every control and use them', async () => {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
   const labels = components.map((entry) => entry.label)
-  for (const label of ['View', 'Today', 'Import .md / .html', 'Full view', 'Tickets completed', 'Edit stand-up']) {
+  for (const label of ['View', 'Today', 'Import .md / .html', 'Full view', 'Edit stand-up']) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label)
   }
   expect(labels.some((label) => label?.startsWith('Stand-ups in '))).toBe(true)
   expect(labels.some((label) => /^Delete \w+ \d+ stand-up$/.test(label ?? ''))).toBe(true)
+})
 
+test.runIf(!TICKETS_ENABLED)('the ticket count stays hidden while the feature is off', async () => {
+  await open()
+  expect(screen.queryByRole('textbox', { name: 'Tickets completed' })).toBeNull()
+  expect(agent.snapshot().map((entry) => entry.label)).not.toContain('Tickets completed')
+  expect(api.getTicketCount).not.toHaveBeenCalled()
+})
+
+test.skipIf(!TICKETS_ENABLED)('an agent can enter a ticket count', async () => {
+  await open()
+  await ticketField()
   const result = await agent.act({ steps: [{ ref: 'Tickets completed', action: 'setValue', args: [7] }] })
   expect(result.ok, result.error?.message).toBe(true)
   await waitFor(() => expect(api.saveTicketCount).toHaveBeenCalledWith('p1', TODAY, 7))
@@ -74,8 +87,9 @@ test('an agent can find every control and use them', async () => {
   expect(await screen.findByText('✓ Saved')).toBeTruthy()
 })
 
-test('a typed ticket count saves once on Enter', async () => {
-  const field = await open()
+test.skipIf(!TICKETS_ENABLED)('a typed ticket count saves once on Enter', async () => {
+  await open()
+  const field = await ticketField()
   const user = userEvent.setup()
   await user.click(field)
   await user.keyboard('5{Enter}')

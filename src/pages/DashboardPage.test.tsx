@@ -4,6 +4,7 @@ import { createAgent } from '@ui-sdk/react/agent'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ConfirmHost } from '../components/Confirm'
+import { TICKETS_ENABLED } from '../lib/tickets'
 import { project } from '../test/fixtures'
 import { DashboardPage } from './DashboardPage'
 
@@ -50,6 +51,12 @@ test('an agent can search and filter the projects', async () => {
   const search = await agent.act({ steps: [{ ref: 'Search projects', action: 'setValue', args: ['initech'] }] })
   expect(search.ok, search.error?.message).toBe(true)
   await waitFor(() => expect(cards()).toEqual(['Borealis']))
+})
+
+test.runIf(!TICKETS_ENABLED)('tickets completed by client stay hidden while the feature is off', async () => {
+  await open()
+  expect(screen.queryByRole('heading', { name: 'Tickets completed by client' })).toBeNull()
+  expect(screen.queryByText('Last 7 days')).toBeNull()
 })
 
 test('the search clears with its button', async () => {

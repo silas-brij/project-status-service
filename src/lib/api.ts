@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { ticketWindowStart } from './tickets'
+import { TICKETS_ENABLED, ticketWindowStart } from './tickets'
 import type {
   Meeting,
   MeetingInput,
@@ -261,12 +261,14 @@ export async function loadDashboard(since: string, today: string): Promise<Dashb
       .order('start_time', { nullsFirst: true })
       .order('created_at')
       .then(unwrap<MeetingSummary[]>),
-    supabase
-      .from('ticket_counts')
-      .select('project_id, date, completed')
-      .gte('date', ticketWindowStart(today))
-      .lte('date', today)
-      .then(unwrap<TicketTally[]>),
+    TICKETS_ENABLED
+      ? supabase
+          .from('ticket_counts')
+          .select('project_id, date, completed')
+          .gte('date', ticketWindowStart(today))
+          .lte('date', today)
+          .then(unwrap<TicketTally[]>)
+      : [],
   ])
   return { projects, sprints, payments, standups, meetings, ticketCounts }
 }

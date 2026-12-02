@@ -3,6 +3,9 @@ import { toISODate } from './format'
 import { OPEN_PROJECT_STATUSES } from './status'
 import type { Project, TicketTally } from './types'
 
+// Hidden for now: the stand-up field and the dashboard section. Saved counts stay in the database.
+export const TICKETS_ENABLED = false
+
 const WINDOW_DAYS = 7
 
 /** First day of the "last 7 days", which include today. */

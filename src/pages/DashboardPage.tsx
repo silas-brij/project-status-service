@@ -13,7 +13,7 @@ import { meetingWhen } from '../lib/meetings'
 import { isOpenPayment, paymentStatus, summarizePayments } from '../lib/payments'
 import { currentSprint, progressLabel, sprintProgress } from '../lib/sprints'
 import { OPEN_PROJECT_STATUSES, PROJECT_STATUS, PROJECT_STATUSES } from '../lib/status'
-import { summarizeClientTickets, type ClientTickets } from '../lib/tickets'
+import { summarizeClientTickets, TICKETS_ENABLED, type ClientTickets } from '../lib/tickets'
 import type { Project, ProjectStatus } from '../lib/types'
 import { useAsync } from '../lib/useAsync'
 import { ProjectFormModal } from './ProjectFormModal'
@@ -98,7 +98,7 @@ function DashboardContent({ data, today, onCreate }: DashboardContentProps) {
   const standupsDone = active.filter((r) => r.lastStandup === today).length
   const runningSprints = rows.filter((r) => r.sprint).length
   const overdueCount = rows.reduce((n, r) => n + r.payments.overdueCount, 0)
-  const clientTickets = summarizeClientTickets(data.projects, data.ticketCounts, today)
+  const clientTickets = TICKETS_ENABLED ? summarizeClientTickets(data.projects, data.ticketCounts, today) : []
 
   const projectById = new Map(rows.map((r) => [r.project.id, r.project]))
   const horizon = toISODate(addDays(new Date(), UPCOMING_DAYS))

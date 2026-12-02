@@ -20,6 +20,7 @@ import { isBlankNotes, NOTES_FILE_ACCEPT, readNotesFile, toMarkdown, type Notes 
 import { sanitizeHtml } from '../../lib/sanitizeHtml'
 import { sprintForDate } from '../../lib/sprints'
 import { dateFromFilename, standupTemplate } from '../../lib/standup'
+import { TICKETS_ENABLED } from '../../lib/tickets'
 import type { NotesFormat, Project, Sprint } from '../../lib/types'
 import { useAsync } from '../../lib/useAsync'
 import { useCalendarMonth } from '../../lib/useCalendarMonth'
@@ -444,7 +445,7 @@ function StandupDay({ project, date, sprint, prevDate, nextDate, onNavigate, onC
       <>
         {error && <ErrorBox>{error}</ErrorBox>}
 
-        {date <= todayISO() && <TicketCountField projectId={project.id} date={date} />}
+        {TICKETS_ENABLED && date <= todayISO() && <TicketCountField projectId={project.id} date={date} />}
 
         {entry.loading ? (
           <Loading>

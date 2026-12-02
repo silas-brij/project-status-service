@@ -30,8 +30,8 @@ A small web app for keeping several projects under control, built with **React +
 - **Payment timeline**: deposits, milestones and invoices on a timeline with a "today" marker.
   - Statuses: pending, invoiced, paid or cancelled. Overdue is detected automatically.
   - Totals for received, outstanding and overdue, and a comparison against the budget (for an hourly project, rate × budgeted hours).
-- **Tickets completed**: enter how many tickets a project completed on the stand-up page, one number per day. It saves by itself when you leave the field or press Enter.
-- **Dashboard**: tickets completed per client (today and the last 7 days, which include today), which projects still need today's stand-up, meetings in the next 7 days, payments due in the next 30 days, and a card per project. It shows open projects (not completed, cancelled or archived) by default.
+- **Tickets completed** (turned off for now; set `TICKETS_ENABLED` in `src/lib/tickets.ts` to `true` to show it): enter how many tickets a project completed on the stand-up page, one number per day, and the dashboard adds them up per client for today and the last 7 days.
+- **Dashboard**: which projects still need today's stand-up, meetings in the next 7 days, payments due in the next 30 days, and a card per project. It shows open projects (not completed, cancelled or archived) by default.
 
 Each user only ever sees their own data. Row Level Security in Postgres enforces this.
 
